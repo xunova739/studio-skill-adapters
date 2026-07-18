@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/semantic-compatibility-event.schema.json",
+  "title": "Hash-bound cross-Task semantic compatibility event",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "eventType",
+    "sourceTaskId",
+    "targetTaskId",
+    "semanticKey",
+    "expectedValues",
+    "actualValues",
+    "evidence",
+    "status",
+    "blocksPass",
+    "compatibilityEventHash"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "eventType": { "const": "semantic-contract-compatibility" },
+    "sourceTaskId": { "$ref": "#/$defs/id" },
+    "targetTaskId": { "$ref": "#/$defs/id" },
+    "semanticKey": { "$ref": "#/$defs/id" },
+    "expectedValues": { "$ref": "#/$defs/semanticValues" },
+    "actualValues": { "$ref": "#/$defs/semanticValues" },
+    "evidence": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/evidence" }
+    },
+    "status": { "enum": ["compatible", "mismatch"] },
+    "blocksPass": { "type": "boolean" },
+    "compatibilityEventHash": { "$ref": "#/$defs/sha256" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "safePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\]+$"
+    },
+    "semanticValues": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["side", "path", "contentHash", "symbol"],
+      "properties": {
+        "side": { "enum": ["expected", "actual"] },
+        "path": { "$ref": "#/$defs/safePath" },
+        "contentHash": { "$ref": "#/$defs/sha256" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 256 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

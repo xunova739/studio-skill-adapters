@@ -23,6 +23,10 @@ contract uses an evidence-led adversarial posture instead.
 - Attempt at least one counterexample for every non-trivial invariant. Prefer a
   focused executable check; when execution is impossible, give a bounded causal
   trace from input and state to the incorrect observable result.
+- For every created or restored workflow task/state/event, trace one complete
+  producer-to-consumer path. Creating a row is insufficient evidence: prove the
+  normal downstream command recognizes the exact type, aggregate identity, and
+  state and can complete it without a translation-only dead end.
 
 ## Finding evidence gate
 

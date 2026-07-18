@@ -348,6 +348,14 @@ class WaveSchedulerTests(unittest.TestCase):
         self.assertIn("task-side-effect:cache-refresh", keys)
         self.assertIn("shared-type:Candidate", keys)
         self.assertIn("provider:database-provider", keys)
+        workflow_keys = self.module.derive_semantic_conflict_keys(
+            self.task(
+                "RA-101",
+                "src/offer.ts",
+                semanticConflictKeys=["workflow-task:offer"],
+            )
+        )
+        self.assertIn("workflow-task:offer", workflow_keys)
         with self.assertRaises(self.module.WaveSchedulerError):
             self.module.derive_semantic_conflict_keys(
                 self.task(
@@ -670,6 +678,7 @@ class WaveSchedulerTests(unittest.TestCase):
         self.assertEqual(contract["providerRunResume"], "blocked")
         self.assertEqual(contract["sideEffects"], "none")
         self.assertFalse(contract["runnable"])
+        self.assertIn("workflow-task", contract["semanticConflictTypes"])
         self.assertEqual(contract["databaseMigrationApplyConcurrency"], 1)
         self.assertTrue(contract["rollingRefill"]["enabled"])
         self.assertFalse(contract["rollingRefill"]["waitForWholeWave"])
@@ -691,6 +700,13 @@ class WaveSchedulerTests(unittest.TestCase):
             ],
         )
         self.assertFalse(contract["candidateTransport"]["remoteRequired"])
+        self.assertTrue(
+            provider["taskContext"]["semanticMismatchBlocksPass"]
+        )
+        self.assertEqual(
+            provider["taskContext"]["semanticCompatibilityClosureGate"],
+            "assert_semantic_compatibility_closed",
+        )
         self.assertTrue(
             contract["candidateTransport"][
                 "postPassTransportCommitRequiresExplicitGitAuthority"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -206,6 +207,209 @@ class TaskContextContractTests(unittest.TestCase):
             current_acceptance_requires_change=False,
         )
         self.assertEqual(no_change["action"], "leave-out-of-scope")
+
+    def test_semantic_mismatch_routes_to_active_target_and_blocks_pass(self) -> None:
+        event = self.contract.build_semantic_compatibility_event(
+            source_task_id="RA-101",
+            target_task_id="RA-094",
+            semantic_key="workflow-task:offer",
+            expected_values=["offer.confirm_version", "offer.revise_draft"],
+            actual_values=["offer.confirm_internal", "offer.fill_real_draft"],
+            evidence=[
+                {
+                    "side": "expected",
+                    "path": "migrations/offer_commands.sql",
+                    "contentHash": "1" * 64,
+                    "symbol": "offer task creation",
+                },
+                {
+                    "side": "actual",
+                    "path": "migrations/risk_restore.sql",
+                    "contentHash": "2" * 64,
+                    "symbol": "restore task mapping",
+                },
+            ],
+        )
+        self.assertEqual(event["status"], "mismatch")
+        self.assertTrue(event["blocksPass"])
+
+        building_route = self.contract.route_semantic_compatibility_event(
+            event, target_status="building"
+        )
+        self.assertEqual(building_route["action"], "append-review-item")
+        self.assertTrue(building_route["requiresFreshValidator"])
+
+        validating_route = self.contract.route_semantic_compatibility_event(
+            event, target_status="validating"
+        )
+        self.assertEqual(
+            validating_route["action"],
+            "invalidate-validator-and-append-review-item",
+        )
+        self.assertFalse(validating_route["mutatesRuntime"])
+
+        passed_route = self.contract.route_semantic_compatibility_event(
+            event, target_status="passed"
+        )
+        self.assertEqual(passed_route["action"], "reconcile-passed-evidence")
+
+        with self.assertRaisesRegex(
+            self.contract.TaskContextError, "semantic_contract_mismatch"
+        ):
+            self.contract.assert_semantic_compatibility_closed(
+                [event], [], target_task_id="RA-094"
+            )
+
+        resolution = self.contract.build_semantic_compatibility_resolution(
+            event,
+            repaired_values=["offer.confirm_version", "offer.revise_draft"],
+            evidence=[
+                {
+                    "side": "actual",
+                    "path": "migrations/risk_restore.sql",
+                    "contentHash": "3" * 64,
+                    "symbol": "repaired restore task mapping",
+                }
+            ],
+        )
+        closure = self.contract.assert_semantic_compatibility_closed(
+            [event], [resolution], target_task_id="RA-094"
+        )
+        self.assertEqual(closure["gate"], "semantic-compatibility-closed")
+        self.assertEqual(closure["resolvedCount"], 1)
+
+    def test_semantic_mismatch_requires_both_sides_and_exact_repair(self) -> None:
+        with self.assertRaisesRegex(
+            self.contract.TaskContextError, "expected and actual sides"
+        ):
+            self.contract.build_semantic_compatibility_event(
+                source_task_id="RA-101",
+                target_task_id="RA-094",
+                semantic_key="workflow-task:offer",
+                expected_values=["offer.confirm_version"],
+                actual_values=["offer.confirm_internal"],
+                evidence=[
+                    {
+                        "side": "actual",
+                        "path": "migrations/risk_restore.sql",
+                        "contentHash": "2" * 64,
+                        "symbol": "restore task mapping",
+                    }
+                ],
+            )
+
+        compatible = self.contract.build_semantic_compatibility_event(
+            source_task_id="RA-101",
+            target_task_id="RA-094",
+            semantic_key="workflow-task:offer",
+            expected_values=["offer.confirm_version"],
+            actual_values=["offer.confirm_version"],
+            evidence=[
+                {
+                    "side": "expected",
+                    "path": "migrations/offer_commands.sql",
+                    "contentHash": "1" * 64,
+                    "symbol": "offer task creation",
+                },
+                {
+                    "side": "actual",
+                    "path": "migrations/risk_restore.sql",
+                    "contentHash": "2" * 64,
+                    "symbol": "restore task mapping",
+                },
+            ],
+        )
+        self.assertEqual(compatible["status"], "compatible")
+        route = self.contract.route_semantic_compatibility_event(
+            compatible, target_status="building"
+        )
+        self.assertEqual(route["action"], "no-action")
+        self.assertFalse(route["blocksPass"])
+
+    def test_semantic_event_and_resolution_schemas_are_distributed(self) -> None:
+        provider = json.loads(
+            Path("integrations/ralph-harness/provider-contract.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        task_context = provider["taskContext"]
+        for field in (
+            "semanticCompatibilityEventSchema",
+            "semanticCompatibilityResolutionSchema",
+        ):
+            schema_path = (
+                Path("integrations/ralph-harness") / task_context[field]
+            ).resolve()
+            self.assertTrue(schema_path.is_file())
+            schema = json.loads(schema_path.read_text(encoding="utf-8"))
+            self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(
+            task_context["semanticCompatibilityEventBuilder"],
+            "build_semantic_compatibility_event",
+        )
+        self.assertEqual(
+            task_context["semanticCompatibilityRouter"],
+            "route_semantic_compatibility_event",
+        )
+
+    def test_provider_hashes_semantic_evidence_and_closes_repaired_values(self) -> None:
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "migrations").mkdir()
+            authority = root / "migrations/offer_commands.sql"
+            target = root / "migrations/risk_restore.sql"
+            authority.write_text("offer.confirm_version\n", encoding="utf-8")
+            target.write_text("offer.confirm_internal\n", encoding="utf-8")
+
+            evaluated = self.provider.evaluate_semantic_compatibility(
+                root,
+                source_task_id="RA-101",
+                target_task_id="RA-094",
+                semantic_key="workflow-task:offer",
+                expected_values=["offer.confirm_version"],
+                actual_values=["offer.confirm_internal"],
+                evidence_refs=[
+                    {
+                        "side": "expected",
+                        "path": "migrations/offer_commands.sql",
+                        "symbol": "normal offer task",
+                    },
+                    {
+                        "side": "actual",
+                        "path": "migrations/risk_restore.sql",
+                        "symbol": "restored offer task",
+                    },
+                ],
+                target_status="building",
+            )
+            event = evaluated["event"]
+            self.assertEqual(event["status"], "mismatch")
+            self.assertEqual(evaluated["route"]["action"], "append-review-item")
+            expected_evidence = next(
+                item for item in event["evidence"] if item["side"] == "expected"
+            )
+            self.assertEqual(
+                expected_evidence["contentHash"],
+                hashlib.sha256(authority.read_bytes()).hexdigest(),
+            )
+
+            target.write_text("offer.confirm_version\n", encoding="utf-8")
+            closed = self.provider.resolve_semantic_compatibility(
+                root,
+                event=event,
+                repaired_values=["offer.confirm_version"],
+                evidence_refs=[
+                    {
+                        "side": "actual",
+                        "path": "migrations/risk_restore.sql",
+                        "symbol": "repaired restored offer task",
+                    }
+                ],
+            )
+            self.assertEqual(
+                closed["closure"]["gate"], "semantic-compatibility-closed"
+            )
+            self.assertTrue(closed["requiresFreshValidator"])
 
     def test_occupancy_blocks_duplicate_predevelopment_and_keeps_free_task_ready(self) -> None:
         projection = self.contract.build_occupancy_projection(

@@ -81,8 +81,7 @@ TESTS#TC-OFFER-011
 - 共享类型、Provider、数据库对象、RPC/action、状态、权限、事件和通知冲突键；
 - 项目实际存在的 focused、typecheck、build、SQL、浏览器和安全检查。
 
-同时把必须完整阅读的写入目标、直接依赖/消费者、共享合同和聚焦测试交给
-Runner 的 Task Context Compiler。机器合同不复制这些源码正文，也不把读取
+同时把必须完整阅读的写入目标、直接依赖/消费者、共享合同和聚焦测试交给 Runner 的 Task Context Compiler。机器合同不复制这些源码正文，也不把读取
 清单错误地变成写入权限。若强制上下文超过目标模型容量，先拆 Task 或调整
 边界，不能截断关键文件后继续开发。
 

@@ -287,6 +287,119 @@ def prepare_role_context(
     }
 
 
+def _semantic_evidence_from_repository(
+    root: Path,
+    evidence_refs: Sequence[Mapping[str, Any]],
+    *,
+    allowed_sides: frozenset[str],
+) -> list[dict[str, str]]:
+    if not isinstance(evidence_refs, Sequence) or isinstance(
+        evidence_refs, (str, bytes)
+    ):
+        raise TaskContextProviderError("semantic evidence refs must be an array")
+    evidence: list[dict[str, str]] = []
+    for raw in evidence_refs:
+        if not isinstance(raw, Mapping) or set(raw) != {"side", "path", "symbol"}:
+            raise TaskContextProviderError("semantic evidence ref fields are invalid")
+        side = raw.get("side")
+        path = raw.get("path")
+        symbol = raw.get("symbol")
+        if side not in allowed_sides:
+            raise TaskContextProviderError("semantic evidence side is invalid")
+        if not isinstance(path, str):
+            raise TaskContextProviderError("semantic evidence path is invalid")
+        if (
+            not isinstance(symbol, str)
+            or not symbol
+            or len(symbol) > 256
+            or "\x00" in symbol
+            or "\n" in symbol
+            or "\r" in symbol
+        ):
+            raise TaskContextProviderError("semantic evidence symbol is invalid")
+        source = _safe_file(root, path)
+        evidence.append(
+            {
+                "side": side,
+                "path": _relative(root, source),
+                "contentHash": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "symbol": symbol,
+            }
+        )
+    return evidence
+
+
+def evaluate_semantic_compatibility(
+    repository_root: Path,
+    *,
+    source_task_id: str,
+    target_task_id: str,
+    semantic_key: str,
+    expected_values: Sequence[str],
+    actual_values: Sequence[str],
+    evidence_refs: Sequence[Mapping[str, Any]],
+    target_status: str,
+) -> dict[str, Any]:
+    """Read repository bytes, build one event, and choose its mandatory route."""
+
+    root = _safe_root(repository_root)
+    contract = _load_context_contract()
+    evidence = _semantic_evidence_from_repository(
+        root,
+        evidence_refs,
+        allowed_sides=frozenset({"expected", "actual"}),
+    )
+    event = contract.build_semantic_compatibility_event(
+        source_task_id=source_task_id,
+        target_task_id=target_task_id,
+        semantic_key=semantic_key,
+        expected_values=expected_values,
+        actual_values=actual_values,
+        evidence=evidence,
+    )
+    route = contract.route_semantic_compatibility_event(
+        event, target_status=target_status
+    )
+    return {
+        "schemaVersion": 1,
+        "event": event,
+        "route": route,
+        "persistenceOwner": "provider-state-and-event-chain",
+    }
+
+
+def resolve_semantic_compatibility(
+    repository_root: Path,
+    *,
+    event: Mapping[str, Any],
+    repaired_values: Sequence[str],
+    evidence_refs: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Hash fresh repaired target bytes and close only the referenced mismatch."""
+
+    root = _safe_root(repository_root)
+    contract = _load_context_contract()
+    evidence = _semantic_evidence_from_repository(
+        root,
+        evidence_refs,
+        allowed_sides=frozenset({"actual"}),
+    )
+    resolution = contract.build_semantic_compatibility_resolution(
+        event,
+        repaired_values=repaired_values,
+        evidence=evidence,
+    )
+    closure = contract.assert_semantic_compatibility_closed(
+        [event], [resolution], target_task_id=event.get("targetTaskId")
+    )
+    return {
+        "schemaVersion": 1,
+        "resolution": resolution,
+        "closure": closure,
+        "requiresFreshValidator": True,
+    }
+
+
 def verify_role_context(
     repository_root: Path,
     *,

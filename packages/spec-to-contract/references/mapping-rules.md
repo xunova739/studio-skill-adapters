@@ -13,6 +13,7 @@
 | “保存/创建/更新” | `writes` | 成功后事实可读、失败回滚 |
 | “保留历史/不可覆盖” | `mustNot`、append-only 验收 | 旧记录仍存在、无原地覆盖 |
 | 通知/任务/审计/事件 | `sideEffects` | 同事务或 Outbox 证据、重复不新增 |
+| 恢复/补偿后重建任务或状态 | 与正常生产者共用语义键，记录精确值及下游消费者 | 恢复后对象能被正常 RPC/Command 领取、完成并进入同一终态 |
 | 文件上传/预览 | Storage capability、私有路径和短期访问边界 | locator 不进页面 DTO、越权拒绝、过期恢复 |
 | 防刷新丢失 | 浏览器恢复合同、身份/对象隔离、schema/基础版本/过期和清理规则 | 输入后刷新可恢复；身份切换不串草稿；成功后不再恢复旧内容 |
 | 跨设备恢复 | 服务端草稿 Query/RPC/RLS、版本与生命周期 Task | 重新登录或换设备可恢复；越权读取拒绝；旧版本不覆盖 |
@@ -102,6 +103,7 @@ rpc:<action-name>
 shared-type:<type-or-contract>
 provider:<provider-name>
 state-transition:<aggregate-or-flow>
+workflow-task:<flow-or-aggregate>
 permission-role:<role-or-policy>
 side-effect:<event-task-outbox>
 storage:<bucket-or-category>
@@ -109,6 +111,11 @@ route:<route-name>
 ```
 
 依赖、scope 或语义键任一重叠时默认串行；不能为了开满并发而删除冲突键。
+
+`semanticConflictKeys` 不只用来防止两个 Lane 同时写同一概念。共享键涉及
+任务类型、状态、事件、错误码或聚合对象时，Builder 和 Validator 还必须
+对照正常生产者、恢复/补偿生产者和下游消费者的精确值。不一致时由
+Task Context Provider 生成 hash-bound `semantic-contract-compatibility` 事件，而不得仅留在对话里。
 
 ## 六、弱模型保护
 

@@ -99,6 +99,35 @@ This makes rolling lanes coordinate through machine evidence instead of
 conversation memory. Agents may still notice a conflicting worktree by
 inspection, but the safe path must not depend on that moment of intelligence.
 
+## Cross-Lane semantic compatibility
+
+File and semantic-key overlap prevent unsafe concurrency, but they do not prove
+that two implementations use the same concrete business vocabulary. For every
+shared workflow task type, state, event, error code, or aggregate identity, the
+Provider must compare three surfaces when they exist:
+
+1. the normal producer or governing implementation;
+2. recovery, correction, replay, or compensation producers;
+3. the downstream command/RPC/worker that consumes the value.
+
+Bind both sides to repository paths and content hashes with
+`build_semantic_compatibility_event`. Exact value drift produces
+`status=mismatch` and `blocksPass=true`. The Provider appends the event to its
+single event chain and uses `route_semantic_compatibility_event`; the finding
+must not remain only in a lane transcript or conversation handoff.
+
+Routing is deterministic: building/retrying targets receive a review item;
+validating targets invalidate the current Validator context before repair;
+passed targets enter evidence reconciliation; pending/prepared/candidate
+targets receive a preflight blocker. These helpers return actions and hashes but
+never mutate runtime directly.
+
+A repair is closed only by `build_semantic_compatibility_resolution` with fresh
+target-file evidence whose concrete values equal the authority values.
+`assert_semantic_compatibility_closed` runs before candidate PASS and again at
+finalize. An unresolved event rejects PASS even when focused tests, typecheck,
+or the current Task's local assertions pass.
+
 ## No-idle fallback ladder
 
 An empty ready lane triggers a fresh DAG plus occupancy calculation, not a
@@ -144,6 +173,9 @@ that the fresh Validator read its immutable review package.
   refresh/reuse/take over before bounded read-only preparation.
 - `unsupported_discovery`: deterministic discovery cannot cover the language or
   repository shape; require bounded manual mapping rather than guessing.
+- `semantic_contract_mismatch`: a normal producer, recovery/compensation
+  producer, or downstream consumer uses incompatible concrete values; route the
+  hash-bound event and block PASS until fresh repair evidence closes it.
 
 These are lane preflight conditions. They must not be rewritten as `PASS`, and
 they do not make unrelated ready Tasks fail.

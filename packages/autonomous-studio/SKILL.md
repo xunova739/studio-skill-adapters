@@ -71,6 +71,12 @@ procedures into this Router:
   `scopeFiles`, acceptance criteria, checks, environment modes, or a machine DAG
   to `spec-to-contract`. It compiles the one canonical task source; it does not
   implement product code or create a second runtime ledger.
+- When normal, recovery/correction, and downstream flows share workflow task
+  types, states, events, errors, or aggregate identities, require
+  `spec-to-contract` to give them one semantic key and consumer-closure
+  acceptance. During run/resume, `studio-runner` turns discovered value drift
+  into a hash-bound cross-Lane event that blocks PASS until repaired and freshly
+  validated; a chat warning is not sufficient evidence.
 - Route long forms, auto-save, refresh/cross-device recovery, sensitive draft data,
   file restoration, or dual-layer draft decisions（长表单、双层草稿）to `pm-spec`
   before planning. The Router must not guess browser persistence, database draft

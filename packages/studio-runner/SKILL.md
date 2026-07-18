@@ -5,8 +5,7 @@ description: Explicit-only Full mission runner for starting or resuming a bounde
 
 # Studio Runner
 
-Run one dependency-ready machine task per lane at a time. Treat the Provider as
-the only owner of Wave planning, run persistence, isolation, and process execution.
+Run one dependency-ready machine task per lane at a time. Treat the Provider as the only owner of Wave planning, run persistence, isolation, and process execution.
 
 ## Required inputs
 Require all of the following before execution:
@@ -70,7 +69,8 @@ the closed evidence.
    and high-risk shared paths or a Task minimum can only upgrade the level.
 7. Delegate each lane's Builder→focused checks→fresh Validator retry loop to
    the Provider. First apply the occupancy and 100%-delivery gates in
-   [references/task-context-contract.md](references/task-context-contract.md).
+   [references/task-context-contract.md](references/task-context-contract.md),
+   including its cross-Lane semantic compatibility and PASS-closure gate.
    A Wave defaults to two implementation lanes and may have
    three only when stable. Dependency, scope, semantic-key, or resource
    conflicts are never relaxed to fill capacity. `semanticConflictKeys` are

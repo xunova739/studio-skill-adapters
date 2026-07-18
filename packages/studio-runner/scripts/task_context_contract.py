@@ -30,6 +30,18 @@ _OCCUPANCY_STATES = frozenset(
     {"free", "observed-worktree", "claimed", "prepared", "candidate"}
 )
 _COMPLETED_STATUSES = frozenset({"passed", "schema_verified"})
+_SEMANTIC_TARGET_STATES = frozenset(
+    {
+        "pending",
+        "prepared",
+        "candidate",
+        "building",
+        "retrying",
+        "validating",
+        "passed",
+        "schema_verified",
+    }
+)
 
 
 def _canonical_hash(value: Mapping[str, Any]) -> str:
@@ -78,6 +90,284 @@ def _paths(values: Any, label: str) -> list[str]:
     if len(normalized) != len(set(normalized)):
         raise TaskContextError(f"{label} must be unique")
     return sorted(normalized)
+
+
+def _semantic_values(values: Any, label: str) -> list[str]:
+    if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
+        raise TaskContextError(f"{label} must be an array")
+    normalized: list[str] = []
+    for value in values:
+        if (
+            not isinstance(value, str)
+            or not value
+            or len(value) > 256
+            or "\x00" in value
+            or "\n" in value
+            or "\r" in value
+        ):
+            raise TaskContextError(f"{label} contains an invalid semantic value")
+        normalized.append(value)
+    if not normalized or len(normalized) != len(set(normalized)):
+        raise TaskContextError(f"{label} must be non-empty and unique")
+    return sorted(normalized)
+
+
+def _semantic_evidence(values: Any, label: str) -> list[dict[str, Any]]:
+    if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
+        raise TaskContextError(f"{label} must be an array")
+    normalized: list[dict[str, Any]] = []
+    for raw in values:
+        entry = _object(raw, f"{label}[]")
+        _exact_fields(entry, {"side", "path", "contentHash", "symbol"}, f"{label}[]")
+        side = entry.get("side")
+        symbol = entry.get("symbol")
+        if side not in {"expected", "actual"}:
+            raise TaskContextError(f"{label}[].side is invalid")
+        if (
+            not isinstance(symbol, str)
+            or not symbol
+            or len(symbol) > 256
+            or "\x00" in symbol
+            or "\n" in symbol
+            or "\r" in symbol
+        ):
+            raise TaskContextError(f"{label}[].symbol is invalid")
+        normalized.append(
+            {
+                "side": side,
+                "path": _path(entry.get("path"), f"{label}[].path"),
+                "contentHash": _hash(
+                    entry.get("contentHash"), f"{label}[].contentHash"
+                ),
+                "symbol": symbol,
+            }
+        )
+    if not normalized:
+        raise TaskContextError(f"{label} must not be empty")
+    identity = [
+        (item["side"], item["path"], item["contentHash"], item["symbol"])
+        for item in normalized
+    ]
+    if len(identity) != len(set(identity)):
+        raise TaskContextError(f"{label} must be unique")
+    return sorted(
+        normalized,
+        key=lambda item: (item["side"], item["path"], item["symbol"]),
+    )
+
+
+def _validate_semantic_compatibility_event(event: Mapping[str, Any]) -> dict[str, Any]:
+    event = _object(event, "semanticCompatibilityEvent")
+    expected_hash = _hash(
+        event.get("compatibilityEventHash"),
+        "semanticCompatibilityEvent.compatibilityEventHash",
+    )
+    body = dict(event)
+    body.pop("compatibilityEventHash")
+    if _canonical_hash(body) != expected_hash:
+        raise TaskContextError("semantic compatibility event hash does not match")
+    rebuilt = build_semantic_compatibility_event(
+        source_task_id=event.get("sourceTaskId"),
+        target_task_id=event.get("targetTaskId"),
+        semantic_key=event.get("semanticKey"),
+        expected_values=event.get("expectedValues"),
+        actual_values=event.get("actualValues"),
+        evidence=event.get("evidence"),
+    )
+    if rebuilt != dict(event):
+        raise TaskContextError("semantic compatibility event normalization drifted")
+    return rebuilt
+
+
+def build_semantic_compatibility_event(
+    *,
+    source_task_id: str,
+    target_task_id: str,
+    semantic_key: str,
+    expected_values: Sequence[str],
+    actual_values: Sequence[str],
+    evidence: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Bind one cross-Task producer/consumer comparison to source evidence."""
+
+    source = _identifier(source_task_id, "source_task_id")
+    target = _identifier(target_task_id, "target_task_id")
+    if source == target:
+        raise TaskContextError("semantic comparison requires two distinct Tasks")
+    key = _identifier(semantic_key, "semantic_key")
+    expected = _semantic_values(expected_values, "expected_values")
+    actual = _semantic_values(actual_values, "actual_values")
+    normalized_evidence = _semantic_evidence(evidence, "evidence")
+    evidence_sides = {item["side"] for item in normalized_evidence}
+    if evidence_sides != {"expected", "actual"}:
+        raise TaskContextError(
+            "semantic compatibility evidence must cover expected and actual sides"
+        )
+    compatible = expected == actual
+    event = {
+        "schemaVersion": 1,
+        "eventType": "semantic-contract-compatibility",
+        "sourceTaskId": source,
+        "targetTaskId": target,
+        "semanticKey": key,
+        "expectedValues": expected,
+        "actualValues": actual,
+        "evidence": normalized_evidence,
+        "status": "compatible" if compatible else "mismatch",
+        "blocksPass": not compatible,
+    }
+    event["compatibilityEventHash"] = _canonical_hash(event)
+    return event
+
+
+def route_semantic_compatibility_event(
+    event: Mapping[str, Any], *, target_status: str
+) -> dict[str, Any]:
+    """Choose the mandatory Coordinator action without mutating runtime state."""
+
+    normalized = _validate_semantic_compatibility_event(event)
+    if target_status not in _SEMANTIC_TARGET_STATES:
+        raise TaskContextError("target_status is invalid")
+    if normalized["status"] == "compatible":
+        action = "no-action"
+        fresh_context = False
+        fresh_validator = False
+    elif target_status in {"building", "retrying"}:
+        action = "append-review-item"
+        fresh_context = True
+        fresh_validator = True
+    elif target_status == "validating":
+        action = "invalidate-validator-and-append-review-item"
+        fresh_context = True
+        fresh_validator = True
+    elif target_status in _COMPLETED_STATUSES:
+        action = "reconcile-passed-evidence"
+        fresh_context = True
+        fresh_validator = True
+    else:
+        action = "attach-preflight-blocker"
+        fresh_context = True
+        fresh_validator = True
+    route = {
+        "schemaVersion": 1,
+        "compatibilityEventHash": normalized["compatibilityEventHash"],
+        "sourceTaskId": normalized["sourceTaskId"],
+        "targetTaskId": normalized["targetTaskId"],
+        "targetStatus": target_status,
+        "action": action,
+        "blocksPass": normalized["blocksPass"],
+        "requiresFreshContext": fresh_context,
+        "requiresFreshValidator": fresh_validator,
+        "mutatesRuntime": False,
+    }
+    route["routeHash"] = _canonical_hash(route)
+    return route
+
+
+def build_semantic_compatibility_resolution(
+    event: Mapping[str, Any],
+    *,
+    repaired_values: Sequence[str],
+    evidence: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Resolve a mismatch only when fresh target evidence matches the authority values."""
+
+    normalized = _validate_semantic_compatibility_event(event)
+    if normalized["status"] != "mismatch":
+        raise TaskContextError("only a semantic mismatch requires a resolution")
+    repaired = _semantic_values(repaired_values, "repaired_values")
+    if repaired != normalized["expectedValues"]:
+        raise TaskContextError("repaired semantic values still differ from expected values")
+    normalized_evidence = _semantic_evidence(evidence, "evidence")
+    if {item["side"] for item in normalized_evidence} != {"actual"}:
+        raise TaskContextError("semantic resolution evidence must cover the repaired target")
+    resolution = {
+        "schemaVersion": 1,
+        "compatibilityEventHash": normalized["compatibilityEventHash"],
+        "targetTaskId": normalized["targetTaskId"],
+        "semanticKey": normalized["semanticKey"],
+        "repairedValues": repaired,
+        "evidence": normalized_evidence,
+        "status": "resolved",
+        "requiresFreshValidator": True,
+    }
+    resolution["resolutionHash"] = _canonical_hash(resolution)
+    return resolution
+
+
+def assert_semantic_compatibility_closed(
+    events: Sequence[Mapping[str, Any]],
+    resolutions: Sequence[Mapping[str, Any]],
+    *,
+    target_task_id: str,
+) -> dict[str, Any]:
+    """Reject candidate PASS while any mismatch for the target lacks a valid resolution."""
+
+    target = _identifier(target_task_id, "target_task_id")
+    normalized_events = [
+        _validate_semantic_compatibility_event(event) for event in events
+    ]
+    resolution_by_event: dict[str, Mapping[str, Any]] = {}
+    for raw in resolutions:
+        resolution = _object(raw, "semanticCompatibilityResolutions[]")
+        supplied_hash = _hash(
+            resolution.get("resolutionHash"),
+            "semanticCompatibilityResolutions[].resolutionHash",
+        )
+        body = dict(resolution)
+        body.pop("resolutionHash")
+        if _canonical_hash(body) != supplied_hash:
+            raise TaskContextError("semantic compatibility resolution hash does not match")
+        event_hash = _hash(
+            resolution.get("compatibilityEventHash"),
+            "semanticCompatibilityResolutions[].compatibilityEventHash",
+        )
+        if event_hash in resolution_by_event:
+            raise TaskContextError("semantic mismatch has duplicate resolutions")
+        resolution_by_event[event_hash] = resolution
+
+    unresolved: list[str] = []
+    relevant = 0
+    known_event_hashes = {
+        event["compatibilityEventHash"] for event in normalized_events
+    }
+    unknown_resolutions = sorted(set(resolution_by_event) - known_event_hashes)
+    if unknown_resolutions:
+        raise TaskContextError(
+            "semantic compatibility resolution references an unknown event"
+        )
+    for event in normalized_events:
+        if event["targetTaskId"] != target or event["status"] != "mismatch":
+            continue
+        relevant += 1
+        resolution = resolution_by_event.get(event["compatibilityEventHash"])
+        if resolution is None:
+            unresolved.append(event["compatibilityEventHash"])
+            continue
+        try:
+            rebuilt_resolution = build_semantic_compatibility_resolution(
+                event,
+                repaired_values=resolution.get("repairedValues"),
+                evidence=resolution.get("evidence"),
+            )
+        except TaskContextError:
+            unresolved.append(event["compatibilityEventHash"])
+            continue
+        if rebuilt_resolution != dict(resolution):
+            unresolved.append(event["compatibilityEventHash"])
+    if unresolved:
+        raise TaskContextError(
+            "semantic_contract_mismatch: unresolved compatibility events: "
+            + ", ".join(sorted(unresolved))
+        )
+    result = {
+        "taskId": target,
+        "mismatchCount": relevant,
+        "resolvedCount": relevant,
+        "gate": "semantic-compatibility-closed",
+    }
+    result["closureHash"] = _canonical_hash(result)
+    return result
 
 
 def _is_within(path: str, scope: str) -> bool:
@@ -724,8 +1014,12 @@ __all__ = [
     "build_delivery_receipt",
     "build_handoff_pointer",
     "build_occupancy_projection",
+    "build_semantic_compatibility_event",
+    "build_semantic_compatibility_resolution",
     "build_scope_gap",
+    "assert_semantic_compatibility_closed",
     "resolve_scope_gap_ownership",
+    "route_semantic_compatibility_event",
     "select_no_idle_action",
     "validate_delivery_receipt",
     "validate_context_plan",

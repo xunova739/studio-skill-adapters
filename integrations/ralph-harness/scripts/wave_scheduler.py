@@ -296,6 +296,7 @@ def _load_contracts() -> tuple[dict[str, Any], dict[str, Any]]:
         "shared-type",
         "provider",
         "state-transition",
+        "workflow-task",
         "permission-role",
         "task-side-effect",
         "outbox-event",
