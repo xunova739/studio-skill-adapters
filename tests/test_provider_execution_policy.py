@@ -84,6 +84,19 @@ class ProviderExecutionPolicyTests(unittest.TestCase):
             retry["secondConsecutiveRetry"],
             "root-cause-audit-and-rebuild-acceptance-matrix",
         )
+        self.assertEqual(
+            retry["secondRetryClosureRequired"],
+            [
+                "root-cause-audit",
+                "complete-acceptance-matrix",
+                "business-entry-trace",
+                "role-state-matrix",
+                "same-pattern-scan",
+                "review-item-repairs",
+                "remaining-risks",
+            ],
+        )
+        self.assertFalse(retry["rejectedClosureConsumesValidatorAttempt"])
         self.assertEqual(retry["literalItemOnlyResubmission"], "deny")
 
     def test_file_and_directory_overlap_use_path_segments_not_string_prefixes(self) -> None:

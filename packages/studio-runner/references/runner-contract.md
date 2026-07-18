@@ -241,10 +241,14 @@ The Validator evaluates every acceptance criterion in one pass even when one
 criterion already fails; it must not use early return to reveal one issue per
 attempt. On the first consecutive `RETRY`, the next Builder submission includes
 all review-item repairs plus a whole-Task scan for the same failure pattern. On
-the second consecutive `RETRY`, the Provider requires a root-cause audit and a
-rebuilt acceptance matrix before another Validator invocation. This escalation
-prevents literal one-item patch loops while preserving the original frozen
-acceptance standard.
+the second consecutive `RETRY`, the Provider applies
+[the root-cause closure gate](retry-root-cause-closure.md). The next immutable
+package must bind the root-cause audit, rebuilt full acceptance matrix, real
+business-entry trace, role-state-permission matrix, same-pattern scan, all
+review-item repairs, and residual risks. Missing or incomplete closure evidence
+fails before Validator invocation and does not consume another formal attempt.
+This escalation prevents literal one-item patch loops while preserving the
+original frozen acceptance standard.
 
 ## Recovery
 

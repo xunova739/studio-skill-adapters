@@ -717,6 +717,19 @@ class WaveSchedulerTests(unittest.TestCase):
                 "literalReviewItemOnlyPatchEligibleForImmediateResubmission"
             ]
         )
+        self.assertTrue(
+            contract["retryEscalation"][
+                "secondConsecutiveRetryRequiresBusinessEntryTrace"
+            ]
+        )
+        self.assertTrue(
+            contract["retryEscalation"][
+                "secondConsecutiveRetryRequiresRoleStateMatrix"
+            ]
+        )
+        self.assertFalse(
+            contract["retryEscalation"]["rejectedClosureConsumesValidatorAttempt"]
+        )
         self.assertEqual(
             contract["laneLifecycle"]["candidatePassEvidence"],
             {

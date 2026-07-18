@@ -1729,9 +1729,210 @@ def _review_invocation_payload(package: Mapping[str, Any]) -> dict[str, Any]:
         "scopeFiles",
         "acceptanceCriteria",
         "checks",
+        "consecutiveRetryCount",
+        "retryClosure",
         "validatorPolicy",
     )
     return {field: deepcopy(package[field]) for field in fields}
+
+
+def _validate_retry_dimension(
+    value: Any,
+    *,
+    name: str,
+    required_entry_fields: set[str],
+) -> dict[str, Any]:
+    dimension = _mapping(value, name, EvidenceError)
+    if set(dimension) != {"applicability", "reason", "entries"}:
+        raise EvidenceError(f"{name} contains unsupported fields")
+    applicability = dimension.get("applicability")
+    if applicability not in {"applicable", "not-applicable"}:
+        raise EvidenceError(f"{name}.applicability is invalid")
+    entries = dimension.get("entries")
+    if not isinstance(entries, list):
+        raise EvidenceError(f"{name}.entries must be an array")
+    reason = dimension.get("reason")
+    if applicability == "not-applicable":
+        _nonempty_string(reason, f"{name}.reason", EvidenceError)
+        if entries:
+            raise EvidenceError(f"{name} not-applicable entries must be empty")
+    else:
+        if reason is not None:
+            raise EvidenceError(f"{name}.reason must be null when applicable")
+        if not entries:
+            raise EvidenceError(f"{name}.entries must be non-empty when applicable")
+    normalized_entries: list[dict[str, Any]] = []
+    for index, entry in enumerate(entries):
+        entry_object = _mapping(entry, f"{name}.entries[{index}]", EvidenceError)
+        expected_fields = required_entry_fields | {"evidenceRefs"}
+        if set(entry_object) != expected_fields:
+            raise EvidenceError(f"{name}.entries[{index}] contains unsupported fields")
+        for field in required_entry_fields:
+            _nonempty_string(
+                entry_object.get(field),
+                f"{name}.entries[{index}].{field}",
+                EvidenceError,
+            )
+        _string_list(
+            entry_object.get("evidenceRefs"),
+            f"{name}.entries[{index}].evidenceRefs",
+            EvidenceError,
+        )
+        normalized_entries.append(deepcopy(dict(entry_object)))
+    return {
+        "applicability": applicability,
+        "reason": reason,
+        "entries": normalized_entries,
+    }
+
+
+def _validate_retry_closure(
+    value: Any,
+    *,
+    consecutive_retry_count: int,
+    acceptance_count: int,
+    check_ids: set[str],
+) -> dict[str, Any] | None:
+    if isinstance(consecutive_retry_count, bool) or not isinstance(
+        consecutive_retry_count, int
+    ) or consecutive_retry_count < 0:
+        raise EvidenceError("consecutiveRetryCount must be a non-negative integer")
+    if consecutive_retry_count < 2:
+        if value is not None:
+            raise EvidenceError(
+                "retryClosure is allowed only after the second consecutive RETRY"
+            )
+        return None
+    if value is None:
+        raise EvidenceError(
+            "second consecutive RETRY requires a root-cause closure before resubmission"
+        )
+
+    closure = _mapping(value, "retryClosure", EvidenceError)
+    required = {
+        "rootCauseAudit",
+        "acceptanceMatrix",
+        "businessEntryTrace",
+        "roleStateMatrix",
+        "samePatternScan",
+        "reviewItemRepairs",
+        "remainingRisks",
+    }
+    if set(closure) != required:
+        raise EvidenceError("retryClosure contains unsupported or missing fields")
+
+    audit = _mapping(closure["rootCauseAudit"], "rootCauseAudit", EvidenceError)
+    if set(audit) != {
+        "failurePattern",
+        "rootCauses",
+        "whyPriorReviewMissed",
+        "systemicFix",
+    }:
+        raise EvidenceError("rootCauseAudit contains unsupported or missing fields")
+    _nonempty_string(audit.get("failurePattern"), "rootCauseAudit.failurePattern", EvidenceError)
+    _string_list(audit.get("rootCauses"), "rootCauseAudit.rootCauses", EvidenceError)
+    _nonempty_string(
+        audit.get("whyPriorReviewMissed"),
+        "rootCauseAudit.whyPriorReviewMissed",
+        EvidenceError,
+    )
+    _nonempty_string(audit.get("systemicFix"), "rootCauseAudit.systemicFix", EvidenceError)
+
+    matrix = closure["acceptanceMatrix"]
+    if not isinstance(matrix, list) or not matrix:
+        raise EvidenceError("retryClosure.acceptanceMatrix must be a non-empty array")
+    covered: set[int] = set()
+    normalized_matrix: list[dict[str, Any]] = []
+    for position, item in enumerate(matrix):
+        item_object = _mapping(
+            item, f"retryClosure.acceptanceMatrix[{position}]", EvidenceError
+        )
+        if set(item_object) != {"index", "implementationRefs", "verificationRefs"}:
+            raise EvidenceError("retryClosure acceptance item contains unsupported fields")
+        criterion_index = item_object.get("index")
+        if isinstance(criterion_index, bool) or not isinstance(criterion_index, int):
+            raise EvidenceError("retryClosure acceptance index must be an integer")
+        if criterion_index < 0 or criterion_index >= acceptance_count or criterion_index in covered:
+            raise EvidenceError("retryClosure acceptance index is duplicate or out of range")
+        implementation_refs = _string_list(
+            item_object.get("implementationRefs"),
+            "retryClosure.acceptanceMatrix.implementationRefs",
+            EvidenceError,
+        )
+        verification_refs = _string_list(
+            item_object.get("verificationRefs"),
+            "retryClosure.acceptanceMatrix.verificationRefs",
+            EvidenceError,
+        )
+        if not set(verification_refs) <= check_ids:
+            raise EvidenceError("retryClosure acceptance item references unknown checks")
+        covered.add(criterion_index)
+        normalized_matrix.append(
+            {
+                "index": criterion_index,
+                "implementationRefs": implementation_refs,
+                "verificationRefs": verification_refs,
+            }
+        )
+    if covered != set(range(acceptance_count)):
+        raise EvidenceError("retryClosure must rebuild the complete acceptance matrix")
+
+    business_trace = _validate_retry_dimension(
+        closure["businessEntryTrace"],
+        name="retryClosure.businessEntryTrace",
+        required_entry_fields={"actor", "action", "inputState", "outputState"},
+    )
+    role_matrix = _validate_retry_dimension(
+        closure["roleStateMatrix"],
+        name="retryClosure.roleStateMatrix",
+        required_entry_fields={"role", "state", "action", "expectedOutcome"},
+    )
+
+    same_pattern_scan = closure["samePatternScan"]
+    if not isinstance(same_pattern_scan, list) or not same_pattern_scan:
+        raise EvidenceError("retryClosure.samePatternScan must be a non-empty array")
+    normalized_scan: list[dict[str, Any]] = []
+    for index, item in enumerate(same_pattern_scan):
+        item_object = _mapping(item, f"samePatternScan[{index}]", EvidenceError)
+        if set(item_object) != {"surface", "result", "evidenceRefs"}:
+            raise EvidenceError("samePatternScan item contains unsupported fields")
+        _nonempty_string(item_object.get("surface"), "samePatternScan.surface", EvidenceError)
+        if item_object.get("result") not in {"clear", "repaired"}:
+            raise EvidenceError("samePatternScan.result must be clear or repaired")
+        _string_list(item_object.get("evidenceRefs"), "samePatternScan.evidenceRefs", EvidenceError)
+        normalized_scan.append(deepcopy(dict(item_object)))
+
+    repairs = closure["reviewItemRepairs"]
+    if not isinstance(repairs, list) or not repairs:
+        raise EvidenceError("retryClosure.reviewItemRepairs must be a non-empty array")
+    normalized_repairs: list[dict[str, Any]] = []
+    for index, item in enumerate(repairs):
+        item_object = _mapping(item, f"reviewItemRepairs[{index}]", EvidenceError)
+        if set(item_object) != {"reviewItemRef", "repairEvidenceRefs"}:
+            raise EvidenceError("reviewItemRepairs item contains unsupported fields")
+        _nonempty_string(item_object.get("reviewItemRef"), "reviewItemRepairs.reviewItemRef", EvidenceError)
+        _string_list(
+            item_object.get("repairEvidenceRefs"),
+            "reviewItemRepairs.repairEvidenceRefs",
+            EvidenceError,
+        )
+        normalized_repairs.append(deepcopy(dict(item_object)))
+
+    remaining_risks = _string_list(
+        closure["remainingRisks"],
+        "retryClosure.remainingRisks",
+        EvidenceError,
+        allow_empty=True,
+    )
+    return {
+        "rootCauseAudit": deepcopy(dict(audit)),
+        "acceptanceMatrix": sorted(normalized_matrix, key=lambda item: item["index"]),
+        "businessEntryTrace": business_trace,
+        "roleStateMatrix": role_matrix,
+        "samePatternScan": normalized_scan,
+        "reviewItemRepairs": normalized_repairs,
+        "remainingRisks": remaining_risks,
+    }
 
 
 def build_review_package(
@@ -1744,6 +1945,8 @@ def build_review_package(
     executor_context_id: str,
     validator_context_id: str,
     database_validation_evidence: Mapping[str, Any] | None = None,
+    consecutive_retry_count: int = 0,
+    retry_closure: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build an immutable package for a new-context read-only Validator."""
 
@@ -1762,6 +1965,12 @@ def build_review_package(
     if executor_context == validator_context:
         raise EvidenceError("Validator context must differ from Executor context")
     normalized_checks = _validated_checks(checks)
+    normalized_retry_closure = _validate_retry_closure(
+        retry_closure,
+        consecutive_retry_count=consecutive_retry_count,
+        acceptance_count=len(normalized_task["acceptanceCriteria"]),
+        check_ids={check["id"] for check in normalized_checks},
+    )
     database_evidence = _validate_database_validation_evidence(
         database_validation_evidence,
         execution_role=normalized_task["executionRole"],
@@ -1794,6 +2003,8 @@ def build_review_package(
             for index, criterion in enumerate(normalized_task["acceptanceCriteria"])
         ],
         "checks": normalized_checks,
+        "consecutiveRetryCount": consecutive_retry_count,
+        "retryClosure": normalized_retry_closure,
         "validatorPolicy": {
             "isolatedContext": True,
             "productSourceReadOnly": True,
@@ -1803,6 +2014,9 @@ def build_review_package(
             "architectureLogicSweep": True,
             "confirmationBiasGuard": True,
             "findingEvidenceRequired": True,
+            "businessEntrySweep": True,
+            "roleStatePermissionSweep": True,
+            "retryClosureGate": True,
         },
     }
     package["validatorInvocationHash"] = _digest(
@@ -1834,6 +2048,8 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
         "scopeFiles",
         "acceptanceCriteria",
         "checks",
+        "consecutiveRetryCount",
+        "retryClosure",
         "validatorPolicy",
         "packageHash",
     }
@@ -1897,6 +2113,14 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
     normalized_checks = _validated_checks(package_object["checks"])
     if normalized_checks != package_object["checks"]:
         raise EvidenceError("review package check identifiers are not canonical")
+    normalized_retry_closure = _validate_retry_closure(
+        package_object["retryClosure"],
+        consecutive_retry_count=package_object["consecutiveRetryCount"],
+        acceptance_count=len(package_object["acceptanceCriteria"]),
+        check_ids={check["id"] for check in normalized_checks},
+    )
+    if normalized_retry_closure != package_object["retryClosure"]:
+        raise EvidenceError("retryClosure is not canonical")
     criteria = package_object["acceptanceCriteria"]
     if not isinstance(criteria, list) or not criteria:
         raise EvidenceError("acceptanceCriteria must be a non-empty array")
@@ -1917,6 +2141,9 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
         "architectureLogicSweep": True,
         "confirmationBiasGuard": True,
         "findingEvidenceRequired": True,
+        "businessEntrySweep": True,
+        "roleStatePermissionSweep": True,
+        "retryClosureGate": True,
     }:
         raise EvidenceError(
             "validatorPolicy must require isolated evidence-led adversarial review"

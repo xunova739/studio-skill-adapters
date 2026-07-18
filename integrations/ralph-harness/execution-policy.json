@@ -54,6 +54,16 @@
     "validatorCoverage": "all-acceptance-criteria-one-pass",
     "firstRetry": "repair-all-items-and-scan-related-surfaces",
     "secondConsecutiveRetry": "root-cause-audit-and-rebuild-acceptance-matrix",
+    "secondRetryClosureRequired": [
+      "root-cause-audit",
+      "complete-acceptance-matrix",
+      "business-entry-trace",
+      "role-state-matrix",
+      "same-pattern-scan",
+      "review-item-repairs",
+      "remaining-risks"
+    ],
+    "rejectedClosureConsumesValidatorAttempt": false,
     "literalItemOnlyResubmission": "deny"
   },
   "batch": {

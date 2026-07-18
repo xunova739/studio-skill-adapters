@@ -287,6 +287,10 @@ def _load_contracts() -> tuple[dict[str, Any], dict[str, Any]]:
         "firstRetryRequiresPatternScan": True,
         "secondConsecutiveRetryRequiresRootCauseAudit": True,
         "secondConsecutiveRetryRequiresRebuiltAcceptanceMatrix": True,
+        "secondConsecutiveRetryRequiresBusinessEntryTrace": True,
+        "secondConsecutiveRetryRequiresRoleStateMatrix": True,
+        "secondConsecutiveRetryRequiresReviewItemRepairs": True,
+        "rejectedClosureConsumesValidatorAttempt": False,
         "literalReviewItemOnlyPatchEligibleForImmediateResubmission": False,
     }:
         raise WaveSchedulerError("retry escalation contract has drifted")

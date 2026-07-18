@@ -128,15 +128,15 @@ Git bindings without turning the freeze into a run-wide development pause.
 - A Validator reviews every acceptance criterion in one pass even when the
   verdict is `RETRY`. After the first retry, the Builder repairs all review
   items and scans the whole Task for the same failure pattern. After the second
-  consecutive retry, require a root-cause audit and a rebuilt full acceptance
-  matrix before another Validator invocation; literal one-item patch loops are
-  not eligible for immediate resubmission.
+  consecutive retry, apply [the root-cause closure gate](references/retry-root-cause-closure.md)
+  and require a root-cause audit, full acceptance matrix, business-entry trace,
+  role-state matrix, same-pattern scan, and all review-item repairs before another
+  Validator invocation; rejected preflight does not consume an attempt.
 - Local worktrees and branches do not require GitHub. Push and draft PR remain
   separate explicit Local Workspace Provider actions and never become a run
   prerequisite or automatic side effect.
 
 ## Complexity, security, and closure
-
 After Builder focused checks, read
 [references/complexity-closure.md](references/complexity-closure.md) before the
 fresh Validator. After acceptance closes, read

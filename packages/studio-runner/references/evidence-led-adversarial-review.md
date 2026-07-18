@@ -17,6 +17,10 @@ contract uses an evidence-led adversarial posture instead.
   not the read boundary; inspect direct callers, consumers, shared contracts,
   state/data/permission paths, tests, and relevant migration/RPC/RLS evidence.
 - Sweep every acceptance criterion in one pass even after finding a defect.
+- Trace at least one real business or caller entry to the observable result, and
+  challenge the role-state-permission matrix: allowed actor, denied actor,
+  cross-scope actor, missing identity, replay, stale version, and rollback when
+  those dimensions apply. An administrator-only happy path is not role coverage.
 - Separately challenge logic, state transitions, permissions, concurrency,
   idempotency, failure recovery, external boundaries, data leakage, refresh,
   partial success, and architecture coupling introduced by the candidate.

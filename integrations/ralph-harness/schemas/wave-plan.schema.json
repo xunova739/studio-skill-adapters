@@ -85,6 +85,10 @@
         "firstRetryRequiresPatternScan": true,
         "secondConsecutiveRetryRequiresRootCauseAudit": true,
         "secondConsecutiveRetryRequiresRebuiltAcceptanceMatrix": true,
+        "secondConsecutiveRetryRequiresBusinessEntryTrace": true,
+        "secondConsecutiveRetryRequiresRoleStateMatrix": true,
+        "secondConsecutiveRetryRequiresReviewItemRepairs": true,
+        "rejectedClosureConsumesValidatorAttempt": false,
         "literalReviewItemOnlyPatchEligibleForImmediateResubmission": false
       }
     },

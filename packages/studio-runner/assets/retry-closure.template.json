@@ -1,0 +1,72 @@
+{
+  "rootCauseAudit": {
+    "failurePattern": "Describe the shared defect pattern across prior RETRY verdicts.",
+    "rootCauses": [
+      "Name a causal condition that explains more than the latest review item."
+    ],
+    "whyPriorReviewMissed": "Explain the missing acceptance, caller, role, state, or evidence dimension.",
+    "systemicFix": "Describe the bounded repair that closes the defect class across this Task."
+  },
+  "acceptanceMatrix": [
+    {
+      "index": 0,
+      "implementationRefs": [
+        "path/to/product-file:line"
+      ],
+      "verificationRefs": [
+        "check-0"
+      ]
+    }
+  ],
+  "businessEntryTrace": {
+    "applicability": "applicable",
+    "reason": null,
+    "entries": [
+      {
+        "actor": "authorized-role",
+        "action": "real-user-or-caller-entry",
+        "inputState": "precondition-state",
+        "outputState": "observable-result-state",
+        "evidenceRefs": [
+          "path/to/caller:line",
+          "check-0"
+        ]
+      }
+    ]
+  },
+  "roleStateMatrix": {
+    "applicability": "applicable",
+    "reason": null,
+    "entries": [
+      {
+        "role": "authorized-role",
+        "state": "precondition-state",
+        "action": "business-action",
+        "expectedOutcome": "allowed-or-denied observable outcome",
+        "evidenceRefs": [
+          "path/to/permission-boundary:line",
+          "check-0"
+        ]
+      }
+    ]
+  },
+  "samePatternScan": [
+    {
+      "surface": "adjacent callers, consumers, commands, permissions, and tests",
+      "result": "clear",
+      "evidenceRefs": [
+        "path/to/adjacent-surface:line"
+      ]
+    }
+  ],
+  "reviewItemRepairs": [
+    {
+      "reviewItemRef": "prior-attempt:item-1",
+      "repairEvidenceRefs": [
+        "path/to/repair:line",
+        "check-0"
+      ]
+    }
+  ],
+  "remainingRisks": []
+}

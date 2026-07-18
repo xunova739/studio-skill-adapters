@@ -136,6 +136,64 @@ def pass_verdict(task: dict, package: dict) -> dict:
     }
 
 
+def valid_retry_closure() -> dict:
+    return {
+        "rootCauseAudit": {
+            "failurePattern": "Review repaired isolated symptoms without tracing the caller journey.",
+            "rootCauses": ["The acceptance model omitted caller and role-state dimensions."],
+            "whyPriorReviewMissed": "Earlier passes checked implementation units separately.",
+            "systemicFix": "Trace the real entry and verify every role-state outcome together.",
+        },
+        "acceptanceMatrix": [
+            {
+                "index": 0,
+                "implementationRefs": ["src/a.py:1"],
+                "verificationRefs": ["check-0"],
+            }
+        ],
+        "businessEntryTrace": {
+            "applicability": "applicable",
+            "reason": None,
+            "entries": [
+                {
+                    "actor": "authorized-user",
+                    "action": "submit-command",
+                    "inputState": "ready",
+                    "outputState": "completed",
+                    "evidenceRefs": ["src/a.py:1", "check-0"],
+                }
+            ],
+        },
+        "roleStateMatrix": {
+            "applicability": "applicable",
+            "reason": None,
+            "entries": [
+                {
+                    "role": "authorized-user",
+                    "state": "ready",
+                    "action": "submit-command",
+                    "expectedOutcome": "allowed and completed",
+                    "evidenceRefs": ["check-0"],
+                }
+            ],
+        },
+        "samePatternScan": [
+            {
+                "surface": "direct callers and adjacent commands",
+                "result": "clear",
+                "evidenceRefs": ["src/a.py:1", "tests/test_a.py:1"],
+            }
+        ],
+        "reviewItemRepairs": [
+            {
+                "reviewItemRef": "attempt-2:item-1",
+                "repairEvidenceRefs": ["src/a.py:1", "check-0"],
+            }
+        ],
+        "remainingRisks": [],
+    }
+
+
 class RunnerContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -283,6 +341,9 @@ class RunnerContractTests(unittest.TestCase):
                 "architectureLogicSweep": True,
                 "confirmationBiasGuard": True,
                 "findingEvidenceRequired": True,
+                "businessEntrySweep": True,
+                "roleStatePermissionSweep": True,
+                "retryClosureGate": True,
             },
         )
 
@@ -301,6 +362,100 @@ class RunnerContractTests(unittest.TestCase):
             self.module.EvidenceError, "evidence-led adversarial"
         ):
             self.module.validate_review_package(drifted)
+
+    def test_second_consecutive_retry_requires_complete_root_cause_closure(self) -> None:
+        task = valid_task()
+        kwargs = {
+            "task": task,
+            "base_sha": BASE_SHA,
+            "product_hash": PRODUCT_HASH,
+            "diff_hash": DIFF_HASH,
+            "checks": [
+                {
+                    "command": "check",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "now",
+                }
+            ],
+            "executor_context_id": "executor-context-1",
+            "validator_context_id": "validator-context-1",
+            "consecutive_retry_count": 2,
+        }
+        with self.assertRaisesRegex(self.module.EvidenceError, "root-cause closure"):
+            self.module.build_review_package(**kwargs)
+
+        incomplete = valid_retry_closure()
+        incomplete["acceptanceMatrix"] = []
+        with self.assertRaisesRegex(self.module.EvidenceError, "acceptanceMatrix"):
+            self.module.build_review_package(**kwargs, retry_closure=incomplete)
+
+        package = self.module.build_review_package(
+            **kwargs,
+            retry_closure=valid_retry_closure(),
+        )
+        self.assertEqual(package["consecutiveRetryCount"], 2)
+        self.assertEqual(
+            package["retryClosure"]["acceptanceMatrix"][0]["verificationRefs"],
+            ["check-0"],
+        )
+        self.assertEqual(
+            self.module.validate_review_package(package)["retryClosure"],
+            package["retryClosure"],
+        )
+
+    def test_retry_closure_template_is_accepted_by_the_machine_gate(self) -> None:
+        template = json.loads(
+            Path(
+                "packages/studio-runner/assets/retry-closure.template.json"
+            ).read_text(encoding="utf-8")
+        )
+        package = self.module.build_review_package(
+            valid_task(),
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [{"command": "check", "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "now"}],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+            consecutive_retry_count=2,
+            retry_closure=template,
+        )
+        self.assertEqual(package["retryClosure"], template)
+
+    def test_retry_closure_cannot_skip_a_criterion_or_reference_unknown_check(self) -> None:
+        task = valid_task()
+        task["acceptanceCriteria"].append("permissions are role scoped")
+        task["definitionHash"] = self.module.compute_definition_hash(task)
+        closure = valid_retry_closure()
+        with self.assertRaisesRegex(self.module.EvidenceError, "complete acceptance matrix"):
+            self.module.build_review_package(
+                task,
+                BASE_SHA,
+                PRODUCT_HASH,
+                DIFF_HASH,
+                [{"command": "check", "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "now"}],
+                executor_context_id="executor-context-1",
+                validator_context_id="validator-context-1",
+                consecutive_retry_count=2,
+                retry_closure=closure,
+            )
+
+        task = valid_task()
+        closure = valid_retry_closure()
+        closure["acceptanceMatrix"][0]["verificationRefs"] = ["check-99"]
+        with self.assertRaisesRegex(self.module.EvidenceError, "unknown checks"):
+            self.module.build_review_package(
+                task,
+                BASE_SHA,
+                PRODUCT_HASH,
+                DIFF_HASH,
+                [{"command": "check", "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "now"}],
+                executor_context_id="executor-context-1",
+                validator_context_id="validator-context-1",
+                consecutive_retry_count=2,
+                retry_closure=closure,
+            )
 
     def test_nonzero_check_cannot_be_overridden_by_pass_verdict(self) -> None:
         task = valid_task()
