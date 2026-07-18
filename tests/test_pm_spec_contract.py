@@ -50,16 +50,32 @@ class PmSpecContractTests(unittest.TestCase):
             )
         )
         self.assertEqual(evals["skill_name"], "pm-spec")
-        self.assertEqual(len(evals["evals"]), 3)
+        self.assertEqual(len(evals["evals"]), 4)
         prompts = "\n".join(item["prompt"] for item in evals["evals"])
         self.assertIn("文件或链接", prompts)
         self.assertIn("审批组件", prompts)
         self.assertIn("还没想清楚", prompts)
+        self.assertIn("选中段落批注", prompts)
 
     def test_optional_handoffs_do_not_replace_product_contract(self) -> None:
         self.assertIn("`agents-map`", self.skill)
         self.assertIn("`excalidraw-diagram`", self.skill)
         self.assertIn("不得替代", self.skill)
+
+    def test_browser_review_is_an_explicit_provider_handoff(self) -> None:
+        for required in (
+            "浏览器评审闭环",
+            "PRD Review Provider",
+            "review-complete.json",
+            "Markdown 是唯一 canonical PRD",
+            "公网写入必须",
+        ):
+            self.assertIn(required, self.skill)
+        review = (
+            REPO_ROOT / "packages/pm-spec/references/review-loop.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("planning/prd/archive/Vx/Vx.y/", review)
+        self.assertIn("不会被浏览器自动唤醒", review)
 
 
 if __name__ == "__main__":

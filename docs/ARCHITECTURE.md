@@ -9,6 +9,9 @@ flowchart LR
     U["用户请求"] --> R["autonomous-studio Router"]
     R --> A["单一 action engine"]
     A --> PM["pm-spec 产品规格 Worker"]
+    PM --> PR["PRD Review Provider"]
+    PR --> BR["浏览器批注 / 版本对比"]
+    PR --> PH["归档、批注、完成事件"]
     PM --> STC["spec-to-contract"]
     A --> W["原子 Worker / Context Adapter"]
     A --> SR["studio-runner"]
@@ -39,6 +42,7 @@ Router 选择动作，Runner 在每条 lane 只编排一个 Task，执行角色�
 |---|---|---|
 | autonomous-studio | inspect、artifact map、选择一个 action、校验显式权限、收口 | 安装 Hook、后台循环、复制 Worker 流程、自动 commit/push |
 | pm-spec | 从完整角色、上下游、数据语义、权限、状态、异常与补偿分析形成产品推荐和 PRD | 早期需求探索、技术选型、数据库表设计、机器 Task 合同或产品代码 |
+| PRD Review Provider | 显式激活一轮只读 HTML 投影、选文批注、结构化回写、版本对比、不可覆盖归档与 hash 绑定完成事件 | 修改 canonical Markdown、决定产品口径、替代 pm-spec、默认公网暴露或伪造 Agent 已接管 |
 | spec-to-contract | 把已批准 PRD 和仓库事实编译为唯一机器 Task 源、DAG、写入 scope、验收和环境边界 | 产品决策、产品代码、runtime 状态、公司环境操作 |
 | action engine | canonical project state 的 CAS 写入与 action receipt | Story attempt/status/retry、长期设计正文 |
 | studio-runner | mission、单 Task、预算、review package、证据失效、提交计划 | 第二套 RunStore/EventLog/ReviewQueue |
@@ -62,6 +66,8 @@ Router 选择动作，Runner 在每条 lane 只编排一个 Task，执行角色�
 |---|---|---|
 | 常驻导航与稳定红线 | 根 AGENTS + artifact map | Provider runtime、平台副本 |
 | 产品目标与验收 | PRD | Story attempt、实施完成状态 |
+| 当前 PRD 评审正文 | `planning/prd/current.md` | HTML 投影、批注或完成事件 |
+| PRD 人工批注与交接 | `annotations.json` + `review-complete.json` + version/hash | 当前对话记忆、HTML 内联数据、Runner review queue |
 | 架构边界与取舍 | ARCHITECTURE | 运行事件 |
 | 外部事实 | 可选 RESEARCH，按 question ID | 模型猜测、资料堆积 |
 | Task 定义 | artifact map 指定的唯一 editable source | runtime status/retry |

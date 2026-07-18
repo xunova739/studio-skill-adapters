@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "provider": "prd-review-provider",
+  "trigger": "explicit-browser-review",
+  "canonicalSource": "planning/prd/current.md",
+  "htmlProjection": "planning/prd/current.html",
+  "annotationStore": "planning/prd/annotations.json",
+  "completionEvent": "planning/prd/review-complete.json",
+  "archiveRoot": "planning/prd/archive",
+  "defaultBind": "127.0.0.1",
+  "publicWritePolicy": "token-required",
+  "directPrdMutationFromBrowser": false,
+  "automaticPublicMapping": false
+}

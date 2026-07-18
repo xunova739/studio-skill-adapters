@@ -153,6 +153,22 @@ class DistributionContractTests(unittest.TestCase):
         )
         self.assertEqual(authority.returncode, 1)
 
+    def test_prd_review_provider_is_internal_and_distributable(self) -> None:
+        provider = REPO_ROOT / "integrations/prd-review"
+        for relative in (
+            "provider-contract.json",
+            "scripts/prd_review_provider.py",
+            "assets/review-shell.html",
+            "assets/review.css",
+            "assets/review.js",
+        ):
+            self.assertTrue((provider / relative).is_file(), relative)
+        contract = __import__("json").loads(
+            (provider / "provider-contract.json").read_text(encoding="utf-8")
+        )
+        self.assertFalse(contract["directPrdMutationFromBrowser"])
+        self.assertFalse(contract["automaticPublicMapping"])
+
 
 if __name__ == "__main__":
     unittest.main()

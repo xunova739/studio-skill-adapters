@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PRD 评审工作台</title>
+  <link rel="stylesheet" href="/review.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">P</span><span>PRD 评审工作台</span></div>
+    <div class="doc-meta">
+      <strong id="doc-title">正在读取 PRD…</strong>
+      <span class="version" id="doc-version">—</span>
+      <span class="review-status" id="review-status">载入中</span>
+    </div>
+    <div class="top-actions">
+      <button class="ghost" id="history-btn">版本记录</button>
+      <button class="ghost" id="diff-btn">对比上一版</button>
+      <button class="primary" id="complete-btn">完成本轮评审</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="outline-panel">
+      <div class="panel-head">
+        <span>文档目录</span>
+        <span class="muted" id="section-count">0 节</span>
+      </div>
+      <nav id="outline" aria-label="PRD 文档目录"></nav>
+      <div class="review-summary">
+        <div><span>全部批注</span><strong id="all-count">0</strong></div>
+        <div><span>待处理</span><strong id="open-count">0</strong></div>
+        <div><span>已处理</span><strong id="closed-count">0</strong></div>
+      </div>
+    </aside>
+
+    <section class="document-panel">
+      <div class="document-toolbar">
+        <span>选中正文即可添加批注</span>
+        <span class="save-state" id="save-state">已连接本地评审文件</span>
+      </div>
+      <iframe id="document-frame" title="待评审 PRD" src="/document" sandbox="allow-same-origin"></iframe>
+      <button id="selection-action" class="selection-action" hidden>添加批注</button>
+    </section>
+
+    <aside class="comments-panel">
+      <div class="panel-head comments-head">
+        <span>评审批注</span>
+        <select id="status-filter" aria-label="筛选批注状态">
+          <option value="all">全部状态</option>
+          <option value="open">待处理</option>
+          <option value="accepted">已采纳</option>
+          <option value="partial">部分采纳</option>
+          <option value="rejected">不采纳</option>
+          <option value="resolved">已解决</option>
+        </select>
+      </div>
+      <div id="comments" class="comments-list"></div>
+    </aside>
+  </main>
+
+  <div class="modal-backdrop" id="annotation-modal" hidden>
+    <section class="modal annotation-modal" role="dialog" aria-modal="true" aria-labelledby="annotation-title">
+      <div class="modal-head"><h2 id="annotation-title">添加批注</h2><button class="icon-btn" data-close>×</button></div>
+      <blockquote id="selected-quote"></blockquote>
+      <label>批注意见<textarea id="comment-input" rows="5" placeholder="说明问题、影响或建议修改方向"></textarea></label>
+      <div class="field-row">
+        <label>批注人<input id="author-input" autocomplete="name" placeholder="你的名字"></label>
+        <label>处理人<input id="assignee-input" placeholder="可选"></label>
+      </div>
+      <label class="upload-zone" id="upload-zone">添加截图（PNG、JPG、GIF、WebP，单张不超过 5MB）<input id="image-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple></label>
+      <div id="image-preview" class="image-preview"></div>
+      <div class="modal-actions"><button class="ghost" data-close>取消</button><button class="primary" id="save-annotation">保存批注</button></div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="history-modal" hidden>
+    <section class="modal history-modal" role="dialog" aria-modal="true">
+      <div class="modal-head"><h2 id="history-title">版本记录</h2><button class="icon-btn" data-close>×</button></div>
+      <div id="history-content" class="history-content"></div>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" id="diff-modal" hidden>
+    <section class="modal diff-modal" role="dialog" aria-modal="true">
+      <div class="modal-head"><h2>与上一版对比</h2><button class="icon-btn" data-close>×</button></div>
+      <div id="diff-content" class="diff-content"></div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="/review.js"></script>
+</body>
+</html>

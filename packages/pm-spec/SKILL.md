@@ -106,6 +106,21 @@ description: >-
 
 输出可以是项目既有 Markdown/文档格式；只有用户明确需要单页预览时才生成 HTML。不得为了视觉完整度牺牲业务深度。
 
+## 浏览器评审闭环
+
+当用户明确要求打开浏览器批注、把评审意见交回 Agent、对比版本或归档上一轮
+PRD 时，读取 [浏览器评审与版本规则](references/review-loop.md)，把副作用交给
+bundle 内部的 `PRD Review Provider`。`pm-spec` 仍只负责产品判断和 PRD 正文，
+不得在 HTML 中复制一套临时批注服务器或让浏览器直接改 canonical PRD。
+
+- Markdown 是唯一 canonical PRD；HTML 只是当前版本的只读投影。
+- 浏览器批注写入结构化评审文件，点击“完成本轮评审”后产生 Agent 可读取的
+  `review-complete.json`，不会假装自动注入当前对话。
+- 根据批注修改正文后，先由 Provider 原子归档当前 PRD、HTML、批注和 hash
+  manifest，再激活干净的新版本；不得用选中文字命中率猜是否需要归档。
+- 本地预览默认只绑定 loopback。公网只读或写入都必须显式启动，公网写入必须
+  使用短期 token，不自动调用端口映射服务。
+
 ## 可选交接
 
 - 当项目已有大量代码、Migration 或 SQL 测试，但实现地图不清时，交给
@@ -114,3 +129,5 @@ description: >-
 - 当三个以上角色/系统或复杂状态链难以用文字评审时，可交给
   `excalidraw-diagram` 生成泳道图或架构图。图示只解释已确认合同，不得替代
   权限、数据、异常和验收文本。
+- 当用户要人工批注和多轮 PRD 修订时，交给内部 `PRD Review Provider`；它只
+  管评审文件、归档与预览，不替 `pm-spec` 决定产品口径。

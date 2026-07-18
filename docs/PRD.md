@@ -76,6 +76,8 @@
 5. Feishu 用户资源认证与 bot 消息能力分别验证：文档/Base/表格/云盘走 user，当前消息发送入口走 bot。任一能力缺少对应证据时单独 fail-closed；能力可用也不等于某次外部写已获授权。
 6. GitHub 发布目标固定为 `xunova739/studio-skill-adapters`，仓库级 remote 与 Provider 合同负责绑定；四个 Skill 的标准 frontmatter 仍只有 `name` 和 `description`。
 7. 发布策略只允许显式 demand branch 与 draft PR，默认不自动 push、不 force push、不覆盖 `main`。
+8. 用户显式要求浏览器 PRD 评审时，`pm-spec` 把预览、选文批注、版本对比、归档与完成事件交给内部 PRD Review Provider；Markdown 仍是唯一产品正文，浏览器不直接改它。
+9. 每轮新版必须先在项目锁中精确归档旧 Markdown、HTML、批注、完成事件与 hash manifest；不允许根据“选中文字还能否命中”猜测版本。
 
 ### 长链执行效率
 
