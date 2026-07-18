@@ -71,6 +71,11 @@ procedures into this Router:
   `scopeFiles`, acceptance criteria, checks, environment modes, or a machine DAG
   to `spec-to-contract`. It compiles the one canonical task source; it does not
   implement product code or create a second runtime ledger.
+- Route long forms, auto-save, refresh/cross-device recovery, sensitive draft data,
+  file restoration, or dual-layer draft decisions（长表单、双层草稿）to `pm-spec`
+  before planning. The Router must not guess browser persistence, database draft
+  lifecycle, conflict semantics, or cleanup rules; approved semantics then go to
+  `spec-to-contract`.
 - Route an approved OneDay/WebContainer/OneDay Cloud compatibility or company
   rollout request to `1d-platform-dev`. Local readiness and company execution
   remain separate actions, and missing company authority stays deferred.

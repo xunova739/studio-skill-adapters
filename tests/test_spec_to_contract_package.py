@@ -22,6 +22,22 @@ class SpecToContractPackageTests(unittest.TestCase):
             self.assertIn(required, skill)
         self.assertIn("`scopeFiles` 是写入 allowlist，不是阅读清单", mapping)
 
+    def test_draft_requirements_compile_to_cross_layer_evidence(self) -> None:
+        mapping = (
+            REPO_ROOT / "packages/spec-to-contract/references/mapping-rules.md"
+        ).read_text(encoding="utf-8")
+        for required in (
+            "防刷新丢失",
+            "跨设备恢复",
+            "双层草稿",
+            "浏览器恢复",
+            "Query/RPC/RLS",
+            "附件引用",
+            "提交成功后清理",
+            "跨层闭环 Task",
+        ):
+            self.assertIn(required, mapping)
+
     def test_contract_tool_fixtures_pass(self) -> None:
         completed = subprocess.run(
             [

@@ -10,3 +10,4 @@
 | CHG-20260718-004 | 将 Ponytail 放入候选差异的过度设计检查位 | verified |
 | CHG-20260718-005 | 正式审查冻结时继续独立 Worktree 预开发 | verified |
 | CHG-20260718-006 | Task上下文送达与共享占用防重 | verified |
+| CHG-20260718-007 | 长表单双层草稿决策与实施合同 | verified |

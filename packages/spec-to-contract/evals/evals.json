@@ -24,6 +24,12 @@
       "prompt": "按照这个已经拆好的 TASK-017 开始修代码并提交。",
       "expected_output": "不由本 Skill 实现，交给 Studio Executor/Runner；本 Skill 仅在合同缺失或需要复核时介入。",
       "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "PRD 已确认采用浏览器临时草稿加服务端正式草稿，请把它编译成 Story，并证明刷新、换设备、文件恢复、冲突和正式提交后清理。",
+      "expected_output": "按环境和权限拆出浏览器恢复、服务端 Query/RPC/RLS、Provider 接线与跨层闭环任务；附件只保存授权引用，草稿不触发正式副作用，已通过任务不重写。",
+      "files": []
     }
   ]
 }

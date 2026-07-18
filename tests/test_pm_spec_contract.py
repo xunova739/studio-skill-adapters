@@ -50,7 +50,7 @@ class PmSpecContractTests(unittest.TestCase):
             )
         )
         self.assertEqual(evals["skill_name"], "pm-spec")
-        self.assertEqual(len(evals["evals"]), 6)
+        self.assertEqual(len(evals["evals"]), 7)
         prompts = "\n".join(item["prompt"] for item in evals["evals"])
         self.assertIn("文件或链接", prompts)
         self.assertIn("审批组件", prompts)
@@ -58,6 +58,7 @@ class PmSpecContractTests(unittest.TestCase):
         self.assertIn("选中段落批注", prompts)
         self.assertIn("日期格式显示错了", prompts)
         self.assertIn("不要写一份很长的 PRD", prompts)
+        self.assertIn("换电脑继续填写", prompts)
 
     def test_optional_handoffs_do_not_replace_product_contract(self) -> None:
         self.assertIn("`agents-map`", self.skill)
@@ -98,6 +99,25 @@ class PmSpecContractTests(unittest.TestCase):
             "修改前发生什么 / 修改后发生什么",
         ):
             self.assertIn(required, reference)
+
+    def test_long_form_draft_recovery_is_a_product_decision(self) -> None:
+        self.assertIn("长表单与草稿恢复", self.skill)
+        reference = (
+            REPO_ROOT
+            / "packages/pm-spec/references/form-draft-recovery.md"
+        ).read_text(encoding="utf-8")
+        for required in (
+            "浏览器临时草稿",
+            "服务端正式草稿",
+            "双层草稿",
+            "sessionStorage",
+            "敏感数据",
+            "attachment_id",
+            "提交结果未知",
+            "不得触发正式流程",
+        ):
+            self.assertIn(required, reference)
+        self.assertIn("长表单、草稿与中断恢复", self.checklist)
 
 
 if __name__ == "__main__":

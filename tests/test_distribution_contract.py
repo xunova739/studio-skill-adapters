@@ -62,6 +62,9 @@ class DistributionContractTests(unittest.TestCase):
             "excalidraw-diagram",
             "ponytail-review",
             "ponytail-audit",
+            "长表单",
+            "双层草稿",
+            "pm-spec",
         ):
             self.assertIn(required, router)
         for required in (
