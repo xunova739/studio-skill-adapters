@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/studio-runner-review-package.schema.json",
+  "title": "Immutable Validator review package",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "taskId",
+    "definitionHash",
+    "baseSha",
+    "productHash",
+    "diffHash",
+    "executorContextId",
+    "validatorContextId",
+    "trackedProductBeforeHash",
+    "validatorInvocationHash",
+    "executionRole",
+    "databaseMode",
+    "databaseCapabilities",
+    "databaseScopes",
+    "requiresApproval",
+    "databaseValidationEvidence",
+    "scopeFiles",
+    "acceptanceCriteria",
+    "checks",
+    "validatorPolicy",
+    "packageHash"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "taskId": { "type": "string", "minLength": 1 },
+    "definitionHash": { "$ref": "#/$defs/sha256" },
+    "baseSha": { "$ref": "#/$defs/gitSha" },
+    "productHash": { "$ref": "#/$defs/sha256" },
+    "diffHash": { "$ref": "#/$defs/sha256" },
+    "executorContextId": { "type": "string", "minLength": 1 },
+    "validatorContextId": { "type": "string", "minLength": 1 },
+    "trackedProductBeforeHash": { "$ref": "#/$defs/sha256" },
+    "validatorInvocationHash": { "$ref": "#/$defs/sha256" },
+    "executionRole": {
+      "type": "string",
+      "enum": ["code-executor", "database-schema-executor"]
+    },
+    "databaseMode": {
+      "type": "string",
+      "enum": ["none", "migration-provider"]
+    },
+    "databaseCapabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "tables",
+          "fields",
+          "indexes",
+          "constraints",
+          "rls",
+          "rpc",
+          "triggers",
+          "views",
+          "storagePolicies"
+        ]
+      }
+    },
+    "databaseScopes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "requiresApproval": { "type": "boolean" },
+    "databaseValidationEvidence": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/databaseValidationEvidence" }
+      ]
+    },
+    "scopeFiles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "acceptanceCriteria": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["index", "criterion"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "criterion": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "command", "exitCode", "outputHash", "checkedAt"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^check-[0-9]+$" },
+          "command": { "type": "string", "minLength": 1 },
+          "exitCode": { "type": "integer" },
+          "outputHash": { "$ref": "#/$defs/sha256" },
+          "checkedAt": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "validatorPolicy": {
+      "type": "object",
+      "required": ["isolatedContext", "productSourceReadOnly", "committed"],
+      "properties": {
+        "isolatedContext": { "type": "boolean", "const": true },
+        "productSourceReadOnly": { "type": "boolean", "const": true },
+        "committed": { "type": "boolean", "const": false }
+      },
+      "additionalProperties": false
+    },
+    "packageHash": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "gitSha": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "capabilityName": {
+      "enum": ["tables", "fields", "indexes", "constraints", "rls", "rpc", "triggers", "views", "storagePolicies"]
+    },
+    "capabilityItem": {
+      "type": "object",
+      "required": ["permission", "status", "operationIds", "appliedOperationIds", "verifiedOperationIds", "applied", "verified", "partial"],
+      "properties": {
+        "permission": { "enum": ["denied", "approval-required"] },
+        "status": { "enum": ["denied", "not_requested", "verified"] },
+        "operationIds": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "appliedOperationIds": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "verifiedOperationIds": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "applied": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "partial": { "type": "boolean", "const": false }
+      },
+      "additionalProperties": false
+    },
+    "databaseValidationEvidence": {
+      "type": "object",
+      "required": ["schemaVersion", "evidenceType", "taskBinding", "manifestBinding", "approvalBinding", "providerAuthorization", "applyBinding", "verificationBinding", "operationEvidence", "capabilityReport", "state", "evidenceHash"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "evidenceType": { "const": "database-schema-verification" },
+        "taskBinding": {
+          "type": "object",
+          "required": ["taskId", "definitionHash", "executionRole", "databaseMode", "databaseCapabilities", "databaseScopes", "requiresApproval"],
+          "properties": {
+            "taskId": { "type": "string", "minLength": 1 },
+            "definitionHash": { "$ref": "#/$defs/sha256" },
+            "executionRole": { "const": "database-schema-executor" },
+            "databaseMode": { "const": "migration-provider" },
+            "databaseCapabilities": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/capabilityName" } },
+            "databaseScopes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+            "requiresApproval": { "const": true }
+          },
+          "additionalProperties": false
+        },
+        "manifestBinding": {
+          "type": "object",
+          "required": ["manifestId", "manifestHash", "scopeHash", "idempotencyKey", "connectionRef"],
+          "properties": {
+            "manifestId": { "type": "string", "minLength": 1 },
+            "manifestHash": { "$ref": "#/$defs/sha256" },
+            "scopeHash": { "$ref": "#/$defs/sha256" },
+            "idempotencyKey": { "$ref": "#/$defs/sha256" },
+            "connectionRef": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        "approvalBinding": {
+          "type": "object",
+          "required": ["approvalId", "approvalHash", "manifestHash", "scopeHash", "capabilities", "connectionRef"],
+          "properties": {
+            "approvalId": { "type": "string", "minLength": 1 },
+            "approvalHash": { "$ref": "#/$defs/sha256" },
+            "manifestHash": { "$ref": "#/$defs/sha256" },
+            "scopeHash": { "$ref": "#/$defs/sha256" },
+            "capabilities": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/capabilityName" } },
+            "connectionRef": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        "providerAuthorization": {
+          "type": "object",
+          "required": ["providerId", "providerConfigurationHash", "approvalId", "approvalHash", "manifestHash", "connectionRef", "credentialAccess", "arbitrarySql", "authorized", "authorizationHash"],
+          "properties": {
+            "providerId": { "type": "string", "minLength": 1 },
+            "providerConfigurationHash": { "$ref": "#/$defs/sha256" },
+            "approvalId": { "type": "string", "minLength": 1 },
+            "approvalHash": { "$ref": "#/$defs/sha256" },
+            "manifestHash": { "$ref": "#/$defs/sha256" },
+            "connectionRef": { "type": "string", "minLength": 1 },
+            "credentialAccess": { "const": "provider-only" },
+            "arbitrarySql": { "const": false },
+            "authorized": { "const": true },
+            "authorizationHash": { "$ref": "#/$defs/sha256" }
+          },
+          "additionalProperties": false
+        },
+        "applyBinding": {
+          "type": "object",
+          "required": ["providerId", "manifestHash", "approvalId", "receiptHash", "idempotencyKey", "connectionRef", "rolledBack"],
+          "properties": {
+            "providerId": { "type": "string", "minLength": 1 },
+            "manifestHash": { "$ref": "#/$defs/sha256" },
+            "approvalId": { "type": "string", "minLength": 1 },
+            "receiptHash": { "$ref": "#/$defs/sha256" },
+            "idempotencyKey": { "$ref": "#/$defs/sha256" },
+            "connectionRef": { "type": "string", "minLength": 1 },
+            "rolledBack": { "const": false }
+          },
+          "additionalProperties": false
+        },
+        "verificationBinding": {
+          "type": "object",
+          "required": ["manifestHash", "applyReceiptHash", "receiptHash"],
+          "properties": {
+            "manifestHash": { "$ref": "#/$defs/sha256" },
+            "applyReceiptHash": { "$ref": "#/$defs/sha256" },
+            "receiptHash": { "$ref": "#/$defs/sha256" }
+          },
+          "additionalProperties": false
+        },
+        "operationEvidence": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": ["operationId", "capability", "applyStatus", "applyEvidenceHash", "verificationStatus", "verificationEvidenceHash"],
+            "properties": {
+              "operationId": { "type": "string", "minLength": 1 },
+              "capability": { "$ref": "#/$defs/capabilityName" },
+              "applyStatus": { "enum": ["applied", "unchanged"] },
+              "applyEvidenceHash": { "$ref": "#/$defs/sha256" },
+              "verificationStatus": { "const": "verified" },
+              "verificationEvidenceHash": { "$ref": "#/$defs/sha256" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "capabilityReport": {
+          "type": "object",
+          "required": ["tables", "fields", "indexes", "constraints", "rls", "rpc", "triggers", "views", "storagePolicies"],
+          "properties": {
+            "tables": { "$ref": "#/$defs/capabilityItem" },
+            "fields": { "$ref": "#/$defs/capabilityItem" },
+            "indexes": { "$ref": "#/$defs/capabilityItem" },
+            "constraints": { "$ref": "#/$defs/capabilityItem" },
+            "rls": { "$ref": "#/$defs/capabilityItem" },
+            "rpc": { "$ref": "#/$defs/capabilityItem" },
+            "triggers": { "$ref": "#/$defs/capabilityItem" },
+            "views": { "$ref": "#/$defs/capabilityItem" },
+            "storagePolicies": { "$ref": "#/$defs/capabilityItem" }
+          },
+          "additionalProperties": false
+        },
+        "state": { "const": "schema_verified" },
+        "evidenceHash": { "$ref": "#/$defs/sha256" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "executionRole": { "const": "code-executor" } },
+        "required": ["executionRole"]
+      },
+      "then": {
+        "properties": {
+          "databaseMode": { "const": "none" },
+          "databaseCapabilities": { "maxItems": 0 },
+          "databaseScopes": { "maxItems": 0 },
+          "requiresApproval": { "const": false },
+          "databaseValidationEvidence": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "executionRole": { "const": "database-schema-executor" } },
+        "required": ["executionRole"]
+      },
+      "then": {
+        "properties": {
+          "databaseMode": { "const": "migration-provider" },
+          "databaseCapabilities": { "minItems": 1 },
+          "databaseScopes": { "minItems": 1 },
+          "requiresApproval": { "const": true },
+          "databaseValidationEvidence": { "$ref": "#/$defs/databaseValidationEvidence" }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

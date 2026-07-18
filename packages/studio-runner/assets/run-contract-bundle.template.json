@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "runId": "run-example",
+  "artifactMapHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "contractHash": "83c1b59b3fc4d2ba147d3f0851024b5bea40714ac8c7aae495b5ceecd876e52d",
+  "cacheKey": "d5e395c4a2e2ceda58c989e4e7dbef1283978f913e566fcbb6e6f563e6e43629",
+  "contracts": [
+    {
+      "artifactId": "architecture",
+      "artifactHash": "2222222222222222222222222222222222222222222222222222222222222222",
+      "sections": [
+        {
+          "sectionId": "story-contract",
+          "sectionHash": "7777777777777777777777777777777777777777777777777777777777777777"
+        }
+      ]
+    },
+    {
+      "artifactId": "data",
+      "artifactHash": "4444444444444444444444444444444444444444444444444444444444444444",
+      "sections": [
+        {
+          "sectionId": "story-contract",
+          "sectionHash": "9999999999999999999999999999999999999999999999999999999999999999"
+        }
+      ]
+    },
+    {
+      "artifactId": "permissions",
+      "artifactHash": "3333333333333333333333333333333333333333333333333333333333333333",
+      "sections": [
+        {
+          "sectionId": "story-contract",
+          "sectionHash": "8888888888888888888888888888888888888888888888888888888888888888"
+        }
+      ]
+    },
+    {
+      "artifactId": "prd",
+      "artifactHash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "sections": [
+        {
+          "sectionId": "story-contract",
+          "sectionHash": "6666666666666666666666666666666666666666666666666666666666666666"
+        }
+      ]
+    },
+    {
+      "artifactId": "tests",
+      "artifactHash": "5555555555555555555555555555555555555555555555555555555555555555",
+      "sections": [
+        {
+          "sectionId": "story-contract",
+          "sectionHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    }
+  ],
+  "storySectionRefs": {
+    "STORY-001": [
+      { "artifactId": "architecture", "sectionId": "story-contract" },
+      { "artifactId": "data", "sectionId": "story-contract" },
+      { "artifactId": "permissions", "sectionId": "story-contract" },
+      { "artifactId": "prd", "sectionId": "story-contract" },
+      { "artifactId": "tests", "sectionId": "story-contract" }
+    ]
+  },
+  "bundleHash": "fefb02fc801110b2e9c5e6be20ab8267593e1a33e43dd7beb3c4662e432f94e4"
+}

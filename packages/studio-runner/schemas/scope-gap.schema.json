@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/scope-gap.schema.json",
+  "title": "Controlled request to widen a frozen Task write boundary",
+  "type": "object",
+  "required": [
+    "schemaVersion", "taskId", "taskDefinitionHash", "currentWriteScopes",
+    "requestedWritePaths", "outsideScopePaths", "reason", "acceptanceRefs",
+    "status", "requiresCoordinatorReview", "scopeGapHash"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "taskId": { "$ref": "#/$defs/id" },
+    "taskDefinitionHash": { "$ref": "#/$defs/hash" },
+    "currentWriteScopes": { "$ref": "#/$defs/paths" },
+    "requestedWritePaths": { "$ref": "#/$defs/paths" },
+    "outsideScopePaths": { "$ref": "#/$defs/paths" },
+    "reason": { "type": "string", "minLength": 1 },
+    "acceptanceRefs": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "status": { "enum": ["within-scope", "scope-gap"] },
+    "requiresCoordinatorReview": { "type": "boolean" },
+    "scopeGapHash": { "$ref": "#/$defs/hash" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "path": { "type": "string", "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\]+$" },
+    "paths": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/path" } }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "providerId": "database-migration-provider",
+  "configured": false,
+  "defaultConnectionRef": null,
+  "connectionRefs": [],
+  "credentialAccess": "provider-only",
+  "arbitrarySql": false,
+  "externalApply": "environment-owner-approval-required",
+  "capabilities": {
+    "tables": "approval-required",
+    "fields": "approval-required",
+    "indexes": "denied",
+    "constraints": "denied",
+    "rls": "denied",
+    "rpc": "denied",
+    "triggers": "denied",
+    "views": "denied",
+    "storagePolicies": "denied"
+  },
+  "connectionPolicy": {
+    "opaqueReferenceOnly": true,
+    "credentialMaterialInContracts": "forbidden",
+    "callerCredentialAccess": "forbidden",
+    "schemaExecutorCredentialAccess": "forbidden",
+    "providerCredentialResolution": "allowed-after-approval-and-connection-authorization",
+    "authorizationBoundToApproval": true
+  },
+  "manifestPolicy": {
+    "declarativeOnly": true,
+    "rawSqlForbidden": true,
+    "dmlForbidden": true,
+    "dropDeleteForbidden": true,
+    "outOfScopeDdlForbidden": true,
+    "capabilityActionMatrix": {
+      "tables": ["create"],
+      "fields": ["add"],
+      "indexes": [],
+      "constraints": [],
+      "rls": [],
+      "rpc": [],
+      "triggers": [],
+      "views": [],
+      "storagePolicies": []
+    },
+    "rollbackStrategyRequired": true
+  },
+  "completionPolicy": {
+    "partialApplyCompletes": false,
+    "rolledBackApplyCompletes": false,
+    "idempotentUnchangedCompletes": true,
+    "independentVerificationRequired": true
+  },
+  "states": [
+    "migration_authored",
+    "validated",
+    "awaiting_approval",
+    "schema_applied",
+    "schema_verified"
+  ],
+  "schemas": {
+    "manifest": "schemas/manifest.schema.json",
+    "approval": "schemas/approval.schema.json",
+    "applyReceipt": "schemas/apply-receipt.schema.json",
+    "verificationReceipt": "schemas/verification-receipt.schema.json",
+    "databaseValidationEvidence": "schemas/database-validation-evidence.schema.json"
+  }
+}

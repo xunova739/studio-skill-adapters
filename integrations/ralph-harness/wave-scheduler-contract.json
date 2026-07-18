@@ -1,0 +1,163 @@
+{
+  "schemaVersion": 1,
+  "contractId": "ralph-wave-scheduler-v1",
+  "planningOnly": true,
+  "runnable": false,
+  "providerRunResume": "blocked",
+  "sideEffects": "none",
+  "implementationLanes": {
+    "default": 2,
+    "stableMaximum": 3,
+    "hardMaximum": 3,
+    "tasksPerLane": 1,
+    "stableRequiredForThree": true
+  },
+  "readOnlyLanes": {
+    "default": 3,
+    "safeMaximum": 8
+  },
+  "databaseMigrationApplyConcurrency": 1,
+  "rollingRefill": {
+    "enabled": true,
+    "refillFromFreshReadinessProjection": true,
+    "refillWhen": [
+      "candidate_queued",
+      "retry_handoff_recorded"
+    ],
+    "waitForWholeWave": false,
+    "readOnlyAuditQualifiesAsPreparedCandidate": false,
+    "preparedCandidateRequires": [
+      "task-revision",
+      "base-head",
+      "branch-worktree",
+      "exact-changed-paths",
+      "scope-semantic-resource-hashes",
+      "acceptance-matrix",
+      "focused-check-evidence",
+      "builder-validator-contexts",
+      "review-package"
+    ],
+    "staleWorktreePolicy": "preserve-and-report",
+    "outOfScopeWorktreePolicy": "reject"
+  },
+  "candidateTransport": {
+    "preReviewCommitAllowed": false,
+    "postPassTransportCommitRequiresExplicitGitAuthority": true,
+    "transportCommitMustMatchReviewedTree": true,
+    "transportCommitHasPassOrMergeAuthority": false,
+    "integrationApplyMode": "no-official-commit",
+    "freshIntegrationValidatorRequired": true,
+    "remoteRequired": false,
+    "pushOrDraftPrPolicy": "separate-explicit-action"
+  },
+  "retryEscalation": {
+    "validatorReviewsAllAcceptanceCriteria": true,
+    "earlyReturnAfterFirstIssue": false,
+    "firstRetryRequiresPatternScan": true,
+    "secondConsecutiveRetryRequiresRootCauseAudit": true,
+    "secondConsecutiveRetryRequiresRebuiltAcceptanceMatrix": true,
+    "literalReviewItemOnlyPatchEligibleForImmediateResubmission": false
+  },
+  "dependencyPassStates": [
+    "passed",
+    "schema_verified"
+  ],
+  "stopOn": [
+    "retry",
+    "deferred",
+    "blocked",
+    "paused"
+  ],
+  "semanticConflictTypes": [
+    "db-object",
+    "rpc-action",
+    "shared-type",
+    "provider",
+    "state-transition",
+    "permission-role",
+    "task-side-effect",
+    "outbox-event"
+  ],
+  "schemaExecutorAllowedScopePrefixes": [
+    ".studio/database-manifests/",
+    "database/manifests/",
+    "db/manifests/"
+  ],
+  "schemaExecutorArtifactSuffix": ".json",
+  "laneLifecycle": {
+    "initial": "planned",
+    "states": [
+      "planned",
+      "builder_running",
+      "focused_checks",
+      "validator_running",
+      "retry",
+      "candidate_pass",
+      "queued",
+      "invalidated"
+    ],
+    "candidateTerminals": [
+      "retry",
+      "candidate_pass"
+    ],
+    "candidatePassHasMergeAuthority": false,
+    "freshValidatorRequired": true,
+    "validatorProductAccess": "read-only",
+    "candidatePassEvidence": {
+      "isolatedContext": true,
+      "productSourceReadOnly": true,
+      "committed": false,
+      "separateBuilderValidatorContexts": true,
+      "validatorInvocationHashRequired": true,
+      "validatorContextPlanHashRequired": true,
+      "validatorDeliveryReceiptHashRequired": true,
+      "validatorHashGateReceiptHashRequired": true,
+      "focusedChecksRequireZeroExitAndOutputHash": true,
+      "acceptanceRequiresEveryCriterionAndSuccessfulCheckRef": true,
+      "reviewItemsMustBeEmpty": true
+    }
+  },
+  "mergeQueue": {
+    "topology": "single-integration-branch-sequential",
+    "candidateVerdict": "PASS-only-hash-bound",
+    "canonicalHash": "sha256-json-sort-keys-compact-separators",
+    "verdictBindings": [
+      "taskId",
+      "branch",
+      "executorContextId",
+      "validatorContextId",
+      "validatorFresh",
+      "isolatedContext",
+      "productSourceReadOnly",
+      "committed",
+      "validatorInvocationHash",
+      "validatorContextPlanHash",
+      "validatorDeliveryReceiptHash",
+      "validatorHashGateReceiptHash",
+      "definitionHash",
+      "scopeHash",
+      "checksHash",
+      "acceptanceHash",
+      "semanticHash",
+      "lanePlanHash",
+      "waveHash",
+      "baseHeadHash",
+      "integrationHeadHash",
+      "productHash",
+      "diffHash",
+      "focusedCheckHash",
+      "focusedCheckEvidence",
+      "acceptance",
+      "reviewItems"
+    ],
+    "bindingDrift": "reject-or-invalidate",
+    "mergeAuthority": "coordinator-only",
+    "focusedRevalidationAfterEveryMerge": true,
+    "nonzeroIntegrationCheck": "retry-and-stop",
+    "headOrBaseChange": "invalidate-old-verdicts"
+  },
+  "schemas": {
+    "wavePlan": "schemas/wave-plan.schema.json",
+    "mergeQueue": "schemas/merge-queue.schema.json"
+  }
+}

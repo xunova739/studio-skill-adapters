@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/autonomous-studio/database-migration/approval.schema.json",
+  "title": "External Database Migration Approval",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "approvalId",
+    "changeTicket",
+    "approvedByRef",
+    "approvedAt",
+    "manifestHash",
+    "scopeHash",
+    "capabilities",
+    "connectionRef"
+  ],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "approvalId": {"$ref": "#/$defs/opaqueId"},
+    "changeTicket": {"$ref": "#/$defs/opaqueId"},
+    "approvedByRef": {"$ref": "#/$defs/opaqueId"},
+    "approvedAt": {"type": "string", "format": "date-time"},
+    "manifestHash": {"$ref": "#/$defs/hash"},
+    "scopeHash": {"$ref": "#/$defs/hash"},
+    "capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/capability"}
+    },
+    "connectionRef": {"$ref": "#/$defs/opaqueId"}
+  },
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "opaqueId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "capability": {
+      "enum": [
+        "tables",
+        "fields",
+        "indexes",
+        "constraints",
+        "rls",
+        "rpc",
+        "triggers",
+        "views",
+        "storagePolicies"
+      ]
+    }
+  }
+}

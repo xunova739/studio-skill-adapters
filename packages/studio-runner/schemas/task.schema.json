@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/studio-runner-task.schema.json",
+  "title": "Frozen machine task",
+  "type": "object",
+  "required": [
+    "id",
+    "dependsOn",
+    "scopeFiles",
+    "acceptanceCriteria",
+    "checks",
+    "externalOnly",
+    "executionRole",
+    "databaseMode",
+    "databaseCapabilities",
+    "databaseScopes",
+    "requiresApproval",
+    "definitionHash"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "dependsOn": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+      }
+    },
+    "scopeFiles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\]+$"
+      }
+    },
+    "acceptanceCriteria": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "checks": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "externalOnly": { "type": "boolean" },
+    "executionRole": {
+      "type": "string",
+      "enum": ["code-executor", "database-schema-executor"]
+    },
+    "databaseMode": {
+      "type": "string",
+      "enum": ["none", "migration-provider"]
+    },
+    "databaseCapabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "tables",
+          "fields",
+          "indexes",
+          "constraints",
+          "rls",
+          "rpc",
+          "triggers",
+          "views",
+          "storagePolicies"
+        ]
+      }
+    },
+    "databaseScopes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_.:-]{0,127}$"
+      }
+    },
+    "requiresApproval": { "type": "boolean" },
+    "environmentRequirements": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "enum": ["disposable-database"] }
+    },
+    "minimumCheckLevel": {
+      "type": "string",
+      "enum": ["story", "batch", "phase"]
+    },
+    "semanticConflictKeys": {
+      "type": "array",
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+      }
+    },
+    "priority": { "type": "integer", "minimum": 1 },
+    "definitionHash": { "type": "string", "minLength": 1 }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "executionRole": { "const": "code-executor" } },
+        "required": ["executionRole"]
+      },
+      "then": {
+        "properties": {
+          "databaseMode": { "const": "none" },
+          "databaseCapabilities": { "maxItems": 0 },
+          "databaseScopes": { "maxItems": 0 },
+          "requiresApproval": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "executionRole": { "const": "database-schema-executor" } },
+        "required": ["executionRole"]
+      },
+      "then": {
+        "properties": {
+          "databaseMode": { "const": "migration-provider" },
+          "scopeFiles": {
+            "items": {
+              "type": "string",
+              "pattern": "^(?:db/manifests|database/manifests|\\.studio/database-manifests)/.+\\.json$"
+            }
+          },
+          "databaseCapabilities": { "minItems": 1 },
+          "databaseScopes": { "minItems": 1 },
+          "requiresApproval": { "const": true }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

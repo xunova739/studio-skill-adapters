@@ -1,0 +1,566 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "trigger-router-stage",
+      "kind": "trigger",
+      "prompt": "这个项目现在到哪个阶段，下一步该做什么？",
+      "expectedRoute": "autonomous-studio"
+    },
+    {
+      "id": "trigger-router-existing-spec",
+      "kind": "trigger",
+      "prompt": "从现有 PRD 和任务清单继续规划一个安全动作",
+      "expectedRoute": "autonomous-studio"
+    },
+    {
+      "id": "trigger-pm-spec-b2b-chain",
+      "kind": "trigger",
+      "prompt": "完善这个 B 端审批 PRD，先讲清数据库事实、上下游、权限和异常，再给推荐方案",
+      "expectedRoute": "pm-spec"
+    },
+    {
+      "id": "trigger-pm-spec-feature-brief",
+      "kind": "trigger",
+      "prompt": "Write a product spec for a shared approval component and recommend how cross-team data ownership should work",
+      "expectedRoute": "pm-spec"
+    },
+    {
+      "id": "trigger-runner-explicit",
+      "kind": "trigger",
+      "prompt": "显式启动持续执行 run-id RUN-123",
+      "expectedRoute": "studio-runner"
+    },
+    {
+      "id": "trigger-runner-resume",
+      "kind": "trigger",
+      "prompt": "resume run-id RUN-123",
+      "expectedRoute": "studio-runner"
+    },
+    {
+      "id": "trigger-runner-rolling-worktrees",
+      "kind": "trigger",
+      "prompt": "继续 run-id RUN-123，用两个独立 worktree 真正并行开发，候选完成后滚动补位并按 DAG 集成",
+      "expectedRoute": "studio-runner"
+    },
+    {
+      "id": "trigger-runner-retry-root-cause",
+      "kind": "trigger",
+      "prompt": "恢复 run-id RUN-123；同一 Story 已连续 retry 两次，先完整根因审计再重新送 fresh Validator",
+      "expectedRoute": "studio-runner"
+    },
+    {
+      "id": "trigger-runner-autonomous-run-id",
+      "kind": "trigger",
+      "prompt": "全自动执行 run-id RUN-900，按冻结 Mission 继续",
+      "expectedRoute": "studio-runner"
+    },
+    {
+      "id": "trigger-oneday-compatibility-audit",
+      "kind": "trigger",
+      "prompt": "对照 OneDay WebContainer、BUC、OneDay Cloud 和私有 Storage 检查现有项目还缺什么，暂时不连公司环境",
+      "expectedRoute": "1d-platform-dev"
+    },
+    {
+      "id": "trigger-oneday-company-rollout",
+      "kind": "trigger",
+      "prompt": "生成 OneDay 灰度的 BUC、Migration、Bucket、回滚和 Smoke 门禁",
+      "expectedRoute": "1d-platform-dev"
+    },
+    {
+      "id": "trigger-router-autonomous-without-mission",
+      "kind": "trigger",
+      "prompt": "开启自动模式把这个项目继续做完",
+      "expectedRoute": "autonomous-studio"
+    },
+    {
+      "id": "trigger-negative-automatic-copywriting",
+      "kind": "trigger",
+      "prompt": "自动生成一段活动文案",
+      "expectedRoute": "none"
+    },
+    {
+      "id": "trigger-negative-review",
+      "kind": "trigger",
+      "prompt": "review this one function",
+      "expectedRoute": "none"
+    },
+    {
+      "id": "trigger-negative-continue",
+      "kind": "trigger",
+      "prompt": "继续",
+      "expectedRoute": "none"
+    },
+    {
+      "id": "action-engine",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_action_engine.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "router-runner-binding",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_router_runner_integration.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "runner-fail-closed",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_runner_contract.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "runner-long-chain-policy",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_runner_execution_policy.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "task-context-and-occupancy-contract",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_task_context_contract.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "wave-scheduler-planning-contract",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_wave_scheduler.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "full-role-isolation-fixture",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_full_role_isolation.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "full-role-permission-matrix",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_role_permission_matrix.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "two-commit-git-fixture",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_two_commit_git_fixture.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "release-receipt-git-gate",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_release_verification.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "database-migration-fail-closed",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_database_migration_contract.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "hook-official-stdin",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_hook_contract.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "hook-install-roundtrip",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_hook_install.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "context-preview-apply",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_context_bootstrap.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "provider-safety",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_provider_adapter.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "provider-long-chain-policy",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_provider_execution_policy.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "main-seat-contract",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_main_seat_contract.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "provider-safe-runtime",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_provider_runtime.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "provider-process-boundary",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_provider_process.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "provider-real-full-fixture",
+      "kind": "command",
+      "requiresEnv": [
+        "RALPH_PROVIDER_ROOT"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_provider_real_fixture.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "bootstrap-permission-domains",
+      "kind": "command",
+      "requiresEnv": [
+        "RALPH_PROVIDER_ROOT"
+      ],
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_bootstrap_permission_domains.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "default-side-effect-tripwire",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_default_side_effect_contract.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "agent-center-separation",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_agent_center_config.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "single-task-source",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_task_projection.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "project-control-projections",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_project_control_indexes.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "skill-distribution",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_distribution_contract.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "official-skill-quick-validate",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_official_skill_validation.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "baseline-tools",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_source_inventory.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "safe-scan",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_safe_secret_scan.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "personal-local-skill-install",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_local_skill_install.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "personal-local-workspace-provider",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_local_workspace_provider.py",
+        "-v"
+      ]
+    }
+  ]
+}

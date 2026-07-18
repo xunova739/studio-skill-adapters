@@ -1,0 +1,297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/studio-runner-mission.schema.json",
+  "title": "Explicit bounded Studio Runner mission",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "explicitAuthorization",
+    "mode",
+    "provider",
+    "artifactMapHash",
+    "contractHash",
+    "engineHash",
+    "expectedGitHead",
+    "executionRole",
+    "databaseMode",
+    "databaseCapabilities",
+    "databaseScopes",
+    "requiresApproval",
+    "executionPolicy",
+    "limits"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "explicitAuthorization": { "type": "boolean", "const": true },
+    "mode": { "type": "string", "const": "full" },
+    "provider": { "type": "string", "minLength": 1 },
+    "artifactMapHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "contractHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "engineHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "expectedGitHead": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "executionRole": {
+      "type": "string",
+      "enum": ["code-executor", "database-schema-executor"]
+    },
+    "databaseMode": {
+      "type": "string",
+      "enum": ["none", "migration-provider"]
+    },
+    "databaseCapabilities": {
+      "type": "object",
+      "required": [
+        "tables",
+        "fields",
+        "indexes",
+        "constraints",
+        "rls",
+        "rpc",
+        "triggers",
+        "views",
+        "storagePolicies"
+      ],
+      "properties": {
+        "tables": { "type": "string", "enum": ["denied", "approval-required"] },
+        "fields": { "type": "string", "enum": ["denied", "approval-required"] },
+        "indexes": { "type": "string", "enum": ["denied", "approval-required"] },
+        "constraints": { "type": "string", "enum": ["denied", "approval-required"] },
+        "rls": { "type": "string", "enum": ["denied", "approval-required"] },
+        "rpc": { "type": "string", "enum": ["denied", "approval-required"] },
+        "triggers": { "type": "string", "enum": ["denied", "approval-required"] },
+        "views": { "type": "string", "enum": ["denied", "approval-required"] },
+        "storagePolicies": { "type": "string", "enum": ["denied", "approval-required"] }
+      },
+      "additionalProperties": false
+    },
+    "databaseScopes": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z_][A-Za-z0-9_.:-]{0,127}$"
+      }
+    },
+    "requiresApproval": { "type": "boolean" },
+    "controlMode": {
+      "type": "string",
+      "enum": ["manual", "autonomous"],
+      "default": "manual"
+    },
+    "productHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "taskIds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" }
+    },
+    "taskDefinitionHashes": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    },
+    "autonomyPolicy": { "$ref": "autonomy-policy.schema.json" },
+    "executionPolicy": {
+      "type": "object",
+      "required": [
+        "maxStoriesPerBatch",
+        "stopOn",
+        "checks",
+        "contractCache",
+        "parallelism",
+        "evidenceReuse",
+        "environmentPolicy"
+      ],
+      "properties": {
+        "maxStoriesPerBatch": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "stopOn": {
+          "type": "array",
+          "minItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "pending", "retry", "deferred", "building", "validating",
+              "passed", "blocked", "paused", "external_only",
+              "migration_authored", "validated", "awaiting_approval",
+              "schema_applied", "schema_verified"
+            ]
+          },
+          "allOf": [
+            { "contains": { "const": "retry" } },
+            { "contains": { "const": "deferred" } },
+            { "contains": { "const": "blocked" } },
+            { "contains": { "const": "paused" } }
+          ]
+        },
+        "checks": {
+          "type": "object",
+          "required": ["story", "batch", "phase"],
+          "properties": {
+            "story": { "const": "focused" },
+            "batch": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "phase": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            }
+          },
+          "additionalProperties": false
+        },
+        "contractCache": {
+          "type": "object",
+          "required": ["keyBy"],
+          "properties": {
+            "keyBy": {
+              "type": "array",
+              "prefixItems": [
+                { "const": "artifactMapHash" },
+                { "const": "contractHash" }
+              ],
+              "minItems": 2,
+              "maxItems": 2
+            }
+          },
+          "additionalProperties": false
+        },
+        "parallelism": {
+          "type": "object",
+          "required": ["maxImplementationLanes", "maxReadOnlyLanes", "overlappingWrites"],
+          "properties": {
+            "maxImplementationLanes": { "type": "integer", "minimum": 1, "maximum": 3, "default": 2 },
+            "maxReadOnlyLanes": { "type": "integer", "minimum": 1, "maximum": 8, "default": 3 },
+            "overlappingWrites": { "const": "deny" }
+          },
+          "additionalProperties": false
+        },
+        "evidenceReuse": {
+          "type": "object",
+          "required": [
+            "requireSameDefinitionHash",
+            "requireSameAcceptanceHash",
+            "requireAncestorCommit",
+            "requireUnchangedScopeHash",
+            "requireReplayableChecks"
+          ],
+          "properties": {
+            "requireSameDefinitionHash": { "const": true },
+            "requireSameAcceptanceHash": { "const": true },
+            "requireAncestorCommit": { "const": true },
+            "requireUnchangedScopeHash": { "const": true },
+            "requireReplayableChecks": { "const": true }
+          },
+          "additionalProperties": false
+        },
+        "environmentPolicy": {
+          "type": "object",
+          "required": ["missingDisposableDatabase"],
+          "properties": {
+            "missingDisposableDatabase": { "const": "deferAffectedTasks" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "limits": {
+      "type": "object",
+      "required": [
+        "maxRounds",
+        "maxSeconds",
+        "maxCostUsd",
+        "allowedPaths",
+        "network",
+        "externalWrites"
+      ],
+      "properties": {
+        "maxRounds": { "type": "integer", "minimum": 1 },
+        "maxSeconds": { "type": "integer", "minimum": 1 },
+        "maxCostUsd": { "type": "number", "exclusiveMinimum": 0 },
+        "allowedPaths": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\]+$"
+          }
+        },
+        "network": { "type": "string", "const": "deny" },
+        "externalWrites": { "type": "string", "const": "deny" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "controlMode": { "const": "autonomous" } },
+        "required": ["controlMode"]
+      },
+      "then": {
+        "required": ["productHash", "taskIds", "taskDefinitionHashes", "autonomyPolicy"],
+        "properties": {
+          "provider": { "const": "studio-safe-runtime" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "executionRole": { "const": "code-executor" } },
+        "required": ["executionRole"]
+      },
+      "then": {
+        "properties": {
+          "databaseMode": { "const": "none" },
+          "databaseCapabilities": {
+            "properties": {
+              "tables": { "const": "denied" },
+              "fields": { "const": "denied" },
+              "indexes": { "const": "denied" },
+              "constraints": { "const": "denied" },
+              "rls": { "const": "denied" },
+              "rpc": { "const": "denied" },
+              "triggers": { "const": "denied" },
+              "views": { "const": "denied" },
+              "storagePolicies": { "const": "denied" }
+            }
+          },
+          "databaseScopes": { "maxItems": 0 },
+          "requiresApproval": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "executionRole": { "const": "database-schema-executor" } },
+        "required": ["executionRole"]
+      },
+      "then": {
+        "properties": {
+          "databaseMode": { "const": "migration-provider" },
+          "databaseScopes": { "minItems": 1 },
+          "requiresApproval": { "const": true }
+        },
+        "anyOf": [
+          { "properties": { "databaseCapabilities": { "properties": { "tables": { "const": "approval-required" } } } } },
+          { "properties": { "databaseCapabilities": { "properties": { "fields": { "const": "approval-required" } } } } },
+          { "properties": { "databaseCapabilities": { "properties": { "indexes": { "const": "approval-required" } } } } },
+          { "properties": { "databaseCapabilities": { "properties": { "constraints": { "const": "approval-required" } } } } },
+          { "properties": { "databaseCapabilities": { "properties": { "rls": { "const": "approval-required" } } } } },
+          { "properties": { "databaseCapabilities": { "properties": { "rpc": { "const": "approval-required" } } } } },
+          { "properties": { "databaseCapabilities": { "properties": { "triggers": { "const": "approval-required" } } } } },
+          { "properties": { "databaseCapabilities": { "properties": { "views": { "const": "approval-required" } } } } },
+          { "properties": { "databaseCapabilities": { "properties": { "storagePolicies": { "const": "approval-required" } } } } }
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,60 @@
+{
+  "evidenceType": "source-baseline-integrity",
+  "recruitingCase": {
+    "actualFullAggregateSha256": "9a3930417d686f6bf33abb4efb54906bdb7e14c16f1b37ee40a655a948267bfb",
+    "actualProductAggregateSha256": "3f93f0e5ecf0c8ef6a90c59729157f921c2fdf28d3adf64e439d65641eafdb78",
+    "baselineCommit": "aae012efacf85fd12a7ef2ee3138fcac9746d7f5",
+    "baselineCutoffEpoch": 1783844526,
+    "driftRoots": [
+      ".omc",
+      ".omx"
+    ],
+    "expectedFullAggregateSha256": "e75e33caf6dc925a3b61641fae1a0e3955037d4c54309d3521e92e3e533d3b2d",
+    "expectedProductAggregateSha256": "3f93f0e5ecf0c8ef6a90c59729157f921c2fdf28d3adf64e439d65641eafdb78",
+    "fullAggregateMatch": false,
+    "headAfter": "c0268222d862092379b2c990bea6255a166f2489",
+    "headBefore": "c0268222d862092379b2c990bea6255a166f2489",
+    "headCommitEpoch": 1783795577,
+    "headStable": true,
+    "indexClean": true,
+    "latestReflogEpoch": 1783795577,
+    "productSourceIntegrity": "PASS",
+    "productSourceMethod": "stable-git-tracked-tree",
+    "reflogStable": true,
+    "reflogTipAfter": "c0268222d862092379b2c990bea6255a166f2489",
+    "reflogTipBefore": "c0268222d862092379b2c990bea6255a166f2489",
+    "strictAggregateMatch": false,
+    "trackedWorktreeClean": true
+  },
+  "schemaVersion": 1,
+  "status": "PASS",
+  "strictDonors": {
+    "installed-version": {
+      "actualAggregateSha256": "5447f5fa7e94db0c4f841a25b43b0d8998a4bd7448a98cbab703f0fd88b1da37",
+      "actualFileCount": 688,
+      "actualTotalSize": 20679409,
+      "expectedAggregateSha256": "5447f5fa7e94db0c4f841a25b43b0d8998a4bd7448a98cbab703f0fd88b1da37",
+      "expectedFileCount": 688,
+      "expectedTotalSize": 20679409,
+      "strictAggregateMatch": true
+    },
+    "new-snapshot": {
+      "actualAggregateSha256": "d79e47eaa4f91b711a6ab25379f0f350291611009f86d68b22ca63504a8afd42",
+      "actualFileCount": 2670,
+      "actualTotalSize": 29779719,
+      "expectedAggregateSha256": "d79e47eaa4f91b711a6ab25379f0f350291611009f86d68b22ca63504a8afd42",
+      "expectedFileCount": 2670,
+      "expectedTotalSize": 29779719,
+      "strictAggregateMatch": true
+    },
+    "ralph-provider": {
+      "actualAggregateSha256": "a4f7233d462eba361298f9b173af0937628bb9f83a1af99bee6237b773d309e7",
+      "actualFileCount": 112,
+      "actualTotalSize": 1036435,
+      "expectedAggregateSha256": "a4f7233d462eba361298f9b173af0937628bb9f83a1af99bee6237b773d309e7",
+      "expectedFileCount": 112,
+      "expectedTotalSize": 1036435,
+      "strictAggregateMatch": true
+    }
+  }
+}

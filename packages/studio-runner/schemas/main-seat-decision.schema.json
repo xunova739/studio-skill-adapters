@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/main-seat-decision.schema.json",
+  "title": "Hash-bound Main Seat decision",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "decisionId",
+    "eventId",
+    "runId",
+    "createdAt",
+    "action",
+    "authorityLevel",
+    "reasonCode",
+    "stateHash",
+    "missionHash",
+    "contractHash",
+    "productHash",
+    "expectedGitHead",
+    "mainSeatPromptHash",
+    "providerRuntimeVersion",
+    "budgetSnapshot",
+    "taskIds",
+    "requiresApproval",
+    "notificationRequired",
+    "decisionHash"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "decisionId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "eventId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "runId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "action": {
+      "type": "string",
+      "enum": [
+        "request_clarification",
+        "select_task",
+        "propose_wave",
+        "retry_current",
+        "defer_affected",
+        "pause_run",
+        "stop_run",
+        "escalate_approval",
+        "request_planning_revision",
+        "request_research",
+        "finalize_phase"
+      ]
+    },
+    "authorityLevel": { "type": "string", "enum": ["auto", "notify", "approval-required"] },
+    "reasonCode": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "stateHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "missionHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "contractHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "productHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "expectedGitHead": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "mainSeatPromptHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "providerRuntimeVersion": { "const": "studio-safe-runtime-v1" },
+    "budgetSnapshot": {
+      "type": "object",
+      "required": ["roundsRemaining", "secondsRemaining", "costRemainingUsd"],
+      "properties": {
+        "roundsRemaining": { "type": "integer", "minimum": 0 },
+        "secondsRemaining": { "type": "integer", "minimum": 0 },
+        "costRemainingUsd": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "taskIds": {
+      "type": "array",
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" }
+    },
+    "requiresApproval": { "type": "boolean" },
+    "notificationRequired": { "type": "boolean" },
+    "confidenceScore": { "type": "integer", "minimum": 0, "maximum": 100 },
+    "skillWorkflow": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "decisionHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

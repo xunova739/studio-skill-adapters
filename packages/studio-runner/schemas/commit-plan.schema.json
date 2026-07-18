@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/studio-runner-commit-plan.schema.json",
+  "title": "Disjoint product and control-metadata commit plan",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "taskId",
+    "changeId",
+    "definitionHash",
+    "taskScopeFiles",
+    "executionRole",
+    "databaseMode",
+    "requiresApproval",
+    "receiptId",
+    "reviewPackageHash",
+    "verdictHash",
+    "baseSha",
+    "candidateProductHash",
+    "candidateDiffHash",
+    "commitA",
+    "commitB",
+    "planHash"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "taskId": { "type": "string", "minLength": 1 },
+    "changeId": { "type": "string", "minLength": 1 },
+    "definitionHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "taskScopeFiles": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "executionRole": {
+      "type": "string",
+      "enum": ["code-executor", "database-schema-executor"]
+    },
+    "databaseMode": {
+      "type": "string",
+      "enum": ["none", "migration-provider"]
+    },
+    "requiresApproval": { "type": "boolean" },
+    "receiptId": { "type": "string", "minLength": 1 },
+    "reviewPackageHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "verdictHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "baseSha": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "candidateProductHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "candidateDiffHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "commitA": {
+      "type": "object",
+      "required": [
+        "kind",
+        "paths",
+        "requiresVerdict",
+        "verdictHash",
+        "parentSha",
+        "productHash",
+        "diffHash",
+        "messageBindings"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["product", "migration-artifact"]
+        },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "requiresVerdict": { "type": "string", "const": "PASS" },
+        "verdictHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "parentSha": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+        "productHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "diffHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "messageBindings": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "additionalProperties": false
+    },
+    "commitB": {
+      "type": "object",
+      "required": [
+        "kind",
+        "paths",
+        "dependsOn",
+        "receiptId",
+        "verdictHash",
+        "expectedProductHash",
+        "messageBindings"
+      ],
+      "properties": {
+        "kind": { "type": "string", "const": "control-metadata" },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "dependsOn": { "type": "string", "const": "commitA" },
+        "receiptId": { "type": "string", "minLength": 1 },
+        "verdictHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "expectedProductHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "messageBindings": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "additionalProperties": false
+    },
+    "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "executionRole": { "const": "code-executor" } },
+        "required": ["executionRole"]
+      },
+      "then": {
+        "properties": {
+          "databaseMode": { "const": "none" },
+          "requiresApproval": { "const": false },
+          "commitA": { "properties": { "kind": { "const": "product" } } }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "executionRole": { "const": "database-schema-executor" } },
+        "required": ["executionRole"]
+      },
+      "then": {
+        "properties": {
+          "databaseMode": { "const": "migration-provider" },
+          "requiresApproval": { "const": true },
+          "commitA": {
+            "properties": { "kind": { "const": "migration-artifact" } }
+          }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

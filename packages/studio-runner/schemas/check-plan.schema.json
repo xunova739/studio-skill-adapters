@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/studio-runner-check-plan.schema.json",
+  "title": "Non-executing Story Batch Phase check plan",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "taskId",
+    "definitionHash",
+    "effectiveLevel",
+    "reasons",
+    "layers",
+    "executesCommands",
+    "planHash"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "taskId": { "type": "string", "minLength": 1 },
+    "definitionHash": { "type": "string", "minLength": 1 },
+    "effectiveLevel": { "type": "string", "enum": ["story", "batch", "phase"] },
+    "reasons": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "layers": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["name", "checks"],
+        "properties": {
+          "name": { "type": "string", "enum": ["story", "batch", "phase"] },
+          "mode": { "type": "string", "const": "focused" },
+          "checks": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "executesCommands": { "const": false },
+    "planHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

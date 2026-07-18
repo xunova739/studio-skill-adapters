@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "authorizationId": "AUTH-001",
+  "runId": "RUN-001",
+  "issuedAt": "2026-07-13T00:00:00Z",
+  "expiresAt": "2026-07-13T01:00:00Z",
+  "missionHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mainSeatPromptHash": "0236b76ff43f5a884bbd7f851e63115ccb36448842d663ce3f7fc72df927e9ca",
+  "providerRuntimeVersion": "studio-safe-runtime-v1",
+  "controlMode": "autonomous",
+  "grantedActions": [
+    "defer_affected",
+    "escalate_approval",
+    "finalize_phase",
+    "pause_run",
+    "propose_wave",
+    "request_clarification",
+    "request_planning_revision",
+    "request_research",
+    "retry_current",
+    "select_task",
+    "stop_run"
+  ],
+  "grantedByRef": "owner-user:request-001",
+  "externalWrites": false,
+  "network": false,
+  "databaseApproval": false,
+  "installationAllowed": false,
+  "authorizationHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

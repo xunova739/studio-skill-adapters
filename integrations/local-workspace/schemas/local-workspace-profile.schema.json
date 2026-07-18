@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Local Workspace Provider Profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "providerId",
+    "communication",
+    "sourceControl",
+    "deniedLegacyProviders",
+    "externalWrites"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "providerId": { "const": "local-workspace" },
+    "communication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "executable",
+        "authentication",
+        "userResources",
+        "botMessages",
+        "routes",
+        "credentialStorage"
+      ],
+      "properties": {
+        "provider": { "const": "lark-cli" },
+        "executable": { "const": "lark-cli" },
+        "authentication": {
+          "const": "split-user-oauth-and-bot-app-session"
+        },
+        "userResources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["identity", "authVerified"],
+          "properties": {
+            "identity": { "const": "user" },
+            "authVerified": { "type": "boolean" }
+          }
+        },
+        "botMessages": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "identity",
+            "capabilityVerified",
+            "verificationBasis",
+            "command",
+            "requiredScope"
+          ],
+          "properties": {
+            "identity": { "const": "bot" },
+            "capabilityVerified": { "type": "boolean" },
+            "verificationBasis": {
+              "enum": [
+                "unverified",
+                "operator-confirmed-prior-success",
+                "live-send-receipt"
+              ]
+            },
+            "command": { "const": "lark-cli im +messages-send" },
+            "requiredScope": { "const": "im:message:send_as_bot" }
+          }
+        },
+        "credentialStorage": { "const": "forbidden" },
+        "routes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["documents", "base", "sheets", "drive", "messages"],
+          "properties": {
+            "documents": { "$ref": "#/$defs/userDocumentRoute" },
+            "base": { "$ref": "#/$defs/userBaseRoute" },
+            "sheets": { "$ref": "#/$defs/userSheetsRoute" },
+            "drive": { "$ref": "#/$defs/userDriveRoute" },
+            "messages": { "$ref": "#/$defs/botMessageRoute" }
+          }
+        }
+      }
+    },
+    "sourceControl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "repository",
+        "remoteName",
+        "remoteUrl",
+        "defaultBranch",
+        "publishPolicy",
+        "autoPush",
+        "forcePush"
+      ],
+      "properties": {
+        "provider": { "const": "github" },
+        "repository": { "const": "xunova739/studio-skill-adapters" },
+        "remoteName": { "const": "origin" },
+        "remoteUrl": {
+          "const": "https://github.com/xunova739/studio-skill-adapters.git"
+        },
+        "defaultBranch": { "const": "main" },
+        "publishPolicy": { "const": "explicit-demand-branch-draft-pr" },
+        "autoPush": { "const": false },
+        "forcePush": { "const": false }
+      }
+    },
+    "deniedLegacyProviders": {
+      "type": "array",
+      "uniqueItems": true,
+      "contains": { "const": "dingtalk-mcp" }
+    },
+    "externalWrites": { "const": "explicit-only" }
+  },
+  "$defs": {
+    "userDocumentRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skill", "identity", "status"],
+      "properties": {
+        "skill": { "const": "lark-doc" },
+        "identity": { "const": "user" },
+        "status": { "enum": ["available", "blocked-unverified-user-auth"] }
+      }
+    },
+    "userBaseRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skill", "identity", "status"],
+      "properties": {
+        "skill": { "const": "lark-base" },
+        "identity": { "const": "user" },
+        "status": { "enum": ["available", "blocked-unverified-user-auth"] }
+      }
+    },
+    "userSheetsRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skill", "identity", "status"],
+      "properties": {
+        "skill": { "const": "lark-sheets" },
+        "identity": { "const": "user" },
+        "status": { "enum": ["available", "blocked-unverified-user-auth"] }
+      }
+    },
+    "userDriveRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skill", "identity", "status"],
+      "properties": {
+        "skill": { "const": "lark-drive" },
+        "identity": { "const": "user" },
+        "status": { "enum": ["available", "blocked-unverified-user-auth"] }
+      }
+    },
+    "botMessageRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skill", "identity", "status"],
+      "properties": {
+        "skill": { "const": "lark-im" },
+        "identity": { "const": "bot" },
+        "status": {
+          "enum": ["available", "blocked-unverified-bot-capability"]
+        }
+      }
+    }
+  }
+}

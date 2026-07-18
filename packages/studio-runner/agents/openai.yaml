@@ -1,0 +1,7 @@
+interface:
+  display_name: "Studio Runner"
+  short_description: "Run bounded Full tasks with evidence gates"
+  default_prompt: "Use $studio-runner to resume an explicitly authorized run-id, reuse its hashed contract bundle, and execute one bounded machine task per isolated lane through its configured Provider."
+
+policy:
+  allow_implicit_invocation: false

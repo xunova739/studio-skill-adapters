@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/run-authorization.schema.json",
+  "title": "Explicit finite autonomous run authorization",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "authorizationId",
+    "runId",
+    "issuedAt",
+    "expiresAt",
+    "missionHash",
+    "mainSeatPromptHash",
+    "providerRuntimeVersion",
+    "controlMode",
+    "grantedActions",
+    "grantedByRef",
+    "externalWrites",
+    "network",
+    "databaseApproval",
+    "installationAllowed",
+    "authorizationHash"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "authorizationId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "runId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "missionHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "mainSeatPromptHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "providerRuntimeVersion": { "const": "studio-safe-runtime-v1" },
+    "controlMode": { "const": "autonomous" },
+    "grantedActions": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "grantedByRef": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "externalWrites": { "const": false },
+    "network": { "const": false },
+    "databaseApproval": { "const": false },
+    "installationAllowed": { "const": false },
+    "authorizationHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

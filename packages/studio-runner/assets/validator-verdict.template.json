@@ -1,0 +1,36 @@
+{
+  "verdict": "RETRY",
+  "isolatedContext": true,
+  "productSourceReadOnly": true,
+  "committed": false,
+  "taskId": "<task-id>",
+  "definitionHash": "<definition-sha256>",
+  "baseSha": "<base-git-sha>",
+  "productHash": "<product-sha256>",
+  "diffHash": "<diff-sha256>",
+  "executorContextId": "<executor-context-id>",
+  "validatorContextId": "<different-validator-context-id>",
+  "trackedProductBeforeHash": "<product-sha256>",
+  "trackedProductAfterHash": "<same-product-sha256>",
+  "validatorInvocationHash": "<validator-invocation-sha256>",
+  "executionRole": "code-executor",
+  "databaseValidationEvidence": null,
+  "acceptance": [
+    {
+      "index": 0,
+      "status": "fail",
+      "evidenceRefs": ["check-0"]
+    }
+  ],
+  "reviewItems": [
+    {
+      "severity": "high",
+      "file": null,
+      "line": null,
+      "problem": "<observable defect>",
+      "evidenceRefs": ["check-0"],
+      "fixDirection": "<bounded correction>",
+      "acceptanceCheck": "<exact recheck>"
+    }
+  ]
+}

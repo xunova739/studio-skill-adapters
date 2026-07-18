@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "evidenceType": "checks-summary",
+  "status": "PASS",
+  "checks": [
+    {
+      "id": "unit-tests",
+      "command": "python3 -m unittest discover -s tests -v",
+      "exitCode": 0,
+      "outputHash": "e7e9a9e8059083d102241ef46f5effc74e32dfb368cd11f45ce564b7accacbf3",
+      "observedAt": "2026-07-12T13:15:33.774598Z"
+    },
+    {
+      "id": "official-skill-validation",
+      "command": "python3 -m unittest discover -s tests -p test_official_skill_validation.py -v",
+      "exitCode": 0,
+      "outputHash": "53b6415f52183857edaaa30e2cce5dbcdac91879319e5bbc611c4be027ba97e8",
+      "observedAt": "2026-07-12T13:15:17.556965Z"
+    },
+    {
+      "id": "distribution-check",
+      "command": "python3 tools/check_distribution.py .",
+      "exitCode": 0,
+      "outputHash": "a4cf3918ec91279010bf0f60af92c4ceee198c8750eef212e753ba71ed820502",
+      "observedAt": "2026-07-12T13:15:17.316548Z"
+    },
+    {
+      "id": "git-diff-check",
+      "command": "git diff --cached --check",
+      "exitCode": 0,
+      "outputHash": "9e457f63cc3e0854844fecca6675d92a665d22fe23ee7ff368ae44d786e1b519",
+      "observedAt": "2026-07-12T13:15:17.314417Z"
+    },
+    {
+      "id": "secret-scan",
+      "command": "python3 tools/safe_secret_scan.py --source refactor=. --output <in-memory>",
+      "exitCode": 0,
+      "outputHash": "458144e5006d2ed692dc0ad74bcf562963bc9674412b55271d407ce8ba7b07c6",
+      "observedAt": "2026-07-12T13:15:18.170862Z"
+    }
+  ]
+}

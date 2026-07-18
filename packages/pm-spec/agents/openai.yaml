@@ -1,0 +1,7 @@
+interface:
+  display_name: "PM Spec"
+  short_description: "Write B2B product specs from full-chain analysis"
+  default_prompt: "Use $pm-spec to analyze the full business chain, exceptions, data semantics, and permissions before recommending and writing the product spec."
+
+policy:
+  allow_implicit_invocation: true

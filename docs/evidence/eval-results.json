@@ -1,0 +1,194 @@
+{
+  "caseCount": 31,
+  "passed": true,
+  "passedCount": 31,
+  "results": [
+    {
+      "actualRoute": "autonomous-studio",
+      "expectedRoute": "autonomous-studio",
+      "id": "trigger-router-stage",
+      "passed": true
+    },
+    {
+      "actualRoute": "autonomous-studio",
+      "expectedRoute": "autonomous-studio",
+      "id": "trigger-router-existing-spec",
+      "passed": true
+    },
+    {
+      "actualRoute": "studio-runner",
+      "expectedRoute": "studio-runner",
+      "id": "trigger-runner-explicit",
+      "passed": true
+    },
+    {
+      "actualRoute": "studio-runner",
+      "expectedRoute": "studio-runner",
+      "id": "trigger-runner-resume",
+      "passed": true
+    },
+    {
+      "actualRoute": "none",
+      "expectedRoute": "none",
+      "id": "trigger-negative-review",
+      "passed": true
+    },
+    {
+      "actualRoute": "none",
+      "expectedRoute": "none",
+      "id": "trigger-negative-continue",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "action-engine",
+      "outputSha256": "0497c1ce7bb5b61a3df1550150cf71d30c3995127cd051dfe3471c5cf28c177a",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "router-runner-binding",
+      "outputSha256": "2395c4504ca4422ec569ae194119066ffd4dcc443668f2a7692fd8ba7ed57241",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "runner-fail-closed",
+      "outputSha256": "4604ff34bb04e005934fe68d84d5600c85a2cb3374b463b9228fb12c550686f7",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "runner-long-chain-policy",
+      "outputSha256": "8d712a325bbe0f9cef026a428424b96fa362bd2b65057112ff7e19ef948f5b20",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "wave-scheduler-planning-contract",
+      "outputSha256": "655b3be815fed529ee48ca41a3b03f3e01f7ecb4404ce44e2d1ecc1ea7e8d1c7",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "full-role-isolation-fixture",
+      "outputSha256": "3ec945301b93209a041ef31403d602f063ef5c3e802f598fa37e7bba2d93f710",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "full-role-permission-matrix",
+      "outputSha256": "b0f297b85f05a7e0074e99d2b287cfd60154b022c48b7c3e22d212bcb518adbe",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "two-commit-git-fixture",
+      "outputSha256": "0a6b410a7b3525cc50e4ae90046e6df0756087ec82b45d5d97e1e09645e6cfd4",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "release-receipt-git-gate",
+      "outputSha256": "a346ab514f63e774c62ea5b684cac9183c3f4dd3d7d6b9ba5b7953aafc75635f",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "database-migration-fail-closed",
+      "outputSha256": "cfa42123379eb6a597354c9dd52c5be9b58cb010b247b54d6c40cc15fa3ea79f",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "hook-official-stdin",
+      "outputSha256": "d02995644874989fc6c0977c4909fa7937c4afce2ab3cd5a4f63ef18528dfd65",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "hook-install-roundtrip",
+      "outputSha256": "9e82fb24f38520d56dd7e506e55dc846d81686a0e64777c56a0535eb3352f78e",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "context-preview-apply",
+      "outputSha256": "3f4637b4e5a1fdafc7a142a1b9bc1dbac2ccbe257d0ef80d6a51881ba148c8da",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "provider-safety",
+      "outputSha256": "1c1061d62fc8d0adbe8c28e5a8d5629d63e50746dee546065fb92c01b942ee4f",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "provider-long-chain-policy",
+      "outputSha256": "c8863c40b689da43e1fe4db7328733c8cb31aac6da7e764b01bf612cdf4b5ede",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "provider-real-full-fixture",
+      "outputSha256": "beb66acb2604a44fd8ca19a78f41d1b033463d20ffb678cdfe4d375235029040",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "bootstrap-permission-domains",
+      "outputSha256": "c964261c96d842ec1d0f6df9c39ebd49550800570611000dda8566073c506eee",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "default-side-effect-tripwire",
+      "outputSha256": "f277a1b284cc1cbb4a620feb68aab913e7e08d83c83f430e4f7ef8fb92e28e42",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "agent-center-separation",
+      "outputSha256": "d6309ab6be844de110d8fc6c3f5d88250628790a401037597c5e334d0abae6d6",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "single-task-source",
+      "outputSha256": "52b0ce25b4af131bb33bfe42dff93bc77fcb4948d5d9c5af150ff39df7aa706a",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "project-control-projections",
+      "outputSha256": "dbf0bccca32173b23c25d61e19c92658e580fafcbdc5a4cb7ed3774bb7c654c3",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "skill-distribution",
+      "outputSha256": "48e926ce5b24d0917a8a857736e2d82aef8c4733ebd1b104e403112b09a2073f",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "official-skill-quick-validate",
+      "outputSha256": "73c0894859eb61e5b9a81af279043a786ae674cfb319e6bda0e9fcca2d760c73",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "baseline-tools",
+      "outputSha256": "74f26fdc5131ffdfe3c4c57a803f2547117d49262119a05428cae1f92b82b032",
+      "passed": true
+    },
+    {
+      "exitCode": 0,
+      "id": "safe-scan",
+      "outputSha256": "9b7f0a53259d5795f60a6f01df5380ea95f3c32ab45dbebdc5e23bd1782a95aa",
+      "passed": true
+    }
+  ],
+  "schemaVersion": 1
+}

@@ -1,0 +1,628 @@
+import json
+import unittest
+from pathlib import Path
+
+from module_loader import load_module
+
+
+DATABASE_CAPABILITIES = (
+    "tables",
+    "fields",
+    "indexes",
+    "constraints",
+    "rls",
+    "rpc",
+    "triggers",
+    "views",
+    "storagePolicies",
+)
+BASE_SHA = "a" * 40
+PRODUCT_HASH = "b" * 64
+DIFF_HASH = "c" * 64
+OUTPUT_HASH = "d" * 64
+
+
+def denied_database_capabilities() -> dict:
+    return {name: "denied" for name in DATABASE_CAPABILITIES}
+
+
+def valid_execution_policy() -> dict:
+    return {
+        "maxStoriesPerBatch": 3,
+        "stopOn": ["retry", "deferred", "blocked", "paused"],
+        "checks": {
+            "story": "focused",
+            "batch": ["typecheck", "build", "domain-tests"],
+            "phase": ["full-tests", "security-review"],
+        },
+        "contractCache": {
+            "keyBy": ["artifactMapHash", "contractHash"],
+        },
+        "parallelism": {
+            "maxImplementationLanes": 2,
+            "maxReadOnlyLanes": 3,
+            "overlappingWrites": "deny",
+        },
+        "evidenceReuse": {
+            "requireSameDefinitionHash": True,
+            "requireSameAcceptanceHash": True,
+            "requireAncestorCommit": True,
+            "requireUnchangedScopeHash": True,
+            "requireReplayableChecks": True,
+        },
+        "environmentPolicy": {
+            "missingDisposableDatabase": "deferAffectedTasks",
+        },
+    }
+
+
+def valid_mission() -> dict:
+    return {
+        "schemaVersion": 1,
+        "explicitAuthorization": True,
+        "mode": "full",
+        "provider": "ralph-harness",
+        "artifactMapHash": "1" * 64,
+        "contractHash": "2" * 64,
+        "engineHash": "3" * 64,
+        "expectedGitHead": BASE_SHA,
+        "executionRole": "code-executor",
+        "databaseMode": "none",
+        "databaseCapabilities": denied_database_capabilities(),
+        "databaseScopes": [],
+        "requiresApproval": False,
+        "executionPolicy": valid_execution_policy(),
+        "limits": {
+            "maxRounds": 3,
+            "maxSeconds": 600,
+            "maxCostUsd": 2.0,
+            "allowedPaths": ["src/", "tests/"],
+            "network": "deny",
+            "externalWrites": "deny",
+        },
+    }
+
+
+def valid_task(task_id: str = "task-a") -> dict:
+    task = {
+        "id": task_id,
+        "dependsOn": [],
+        "scopeFiles": ["src/a.py", "tests/test_a.py"],
+        "acceptanceCriteria": ["behavior is deterministic"],
+        "checks": ["python3 -m unittest"],
+        "externalOnly": False,
+        "executionRole": "code-executor",
+        "databaseMode": "none",
+        "databaseCapabilities": [],
+        "databaseScopes": [],
+        "requiresApproval": False,
+    }
+    module = load_module(
+        "runner_contract_for_fixture",
+        "packages/studio-runner/scripts/runner_contract.py",
+    )
+    task["definitionHash"] = module.compute_definition_hash(task)
+    return task
+
+
+def validator_bindings(package: dict) -> dict:
+    return {
+        "executorContextId": package["executorContextId"],
+        "validatorContextId": package["validatorContextId"],
+        "trackedProductBeforeHash": package["trackedProductBeforeHash"],
+        "trackedProductAfterHash": package["productHash"],
+        "validatorInvocationHash": package["validatorInvocationHash"],
+        "executionRole": package["executionRole"],
+        "databaseValidationEvidence": package["databaseValidationEvidence"],
+    }
+
+
+def pass_verdict(task: dict, package: dict) -> dict:
+    return {
+        "verdict": "PASS",
+        "isolatedContext": True,
+        "productSourceReadOnly": True,
+        "committed": False,
+        "taskId": task["id"],
+        "definitionHash": task["definitionHash"],
+        "baseSha": package["baseSha"],
+        "productHash": package["productHash"],
+        "diffHash": package["diffHash"],
+        "acceptance": [
+            {"index": 0, "status": "pass", "evidenceRefs": ["check-0"]}
+        ],
+        "reviewItems": [],
+        **validator_bindings(package),
+    }
+
+
+class RunnerContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.module = load_module(
+            "runner_contract",
+            "packages/studio-runner/scripts/runner_contract.py",
+        )
+
+    def test_validator_verdict_template_tracks_required_role_contract(self) -> None:
+        schema = json.loads(
+            Path("packages/studio-runner/schemas/verdict.schema.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        template = json.loads(
+            Path(
+                "packages/studio-runner/assets/validator-verdict.template.json"
+            ).read_text(encoding="utf-8")
+        )
+
+        self.assertTrue(set(schema["required"]) <= set(template))
+        self.assertTrue(set(template) <= set(schema["properties"]))
+        self.assertEqual(template["executionRole"], "code-executor")
+        self.assertIsNone(template["databaseValidationEvidence"])
+
+    def test_mission_requires_explicit_authorization_and_finite_limits(self) -> None:
+        mission = valid_mission()
+        mission["explicitAuthorization"] = False
+        with self.assertRaises(self.module.MissionError):
+            self.module.validate_mission(mission)
+
+    def test_schema_executor_mission_requires_provider_mode_and_approval(self) -> None:
+        mission = valid_mission()
+        mission.update(
+            {
+                "executionRole": "database-schema-executor",
+                "databaseMode": "migration-provider",
+                "databaseCapabilities": {
+                    name: (
+                        "approval-required" if name in {"tables", "fields"} else "denied"
+                    )
+                    for name in DATABASE_CAPABILITIES
+                },
+                "databaseScopes": ["public.app_"],
+                "requiresApproval": True,
+            }
+        )
+        self.assertEqual(
+            self.module.validate_mission(mission)["executionRole"],
+            "database-schema-executor",
+        )
+
+        mission["requiresApproval"] = False
+        with self.assertRaises(self.module.MissionError):
+            self.module.validate_mission(mission)
+
+        mission = valid_mission()
+        mission["limits"]["maxRounds"] = 0
+        with self.assertRaises(self.module.MissionError):
+            self.module.validate_mission(mission)
+
+    def test_retry_is_selected_before_pending_and_only_one_task_is_returned(self) -> None:
+        first = valid_task("task-a")
+        second = valid_task("task-b")
+        statuses = {
+            "task-a": {"status": "pending"},
+            "task-b": {"status": "retry"},
+        }
+        selected = self.module.next_ready_task(
+            [first, second], statuses, valid_mission()
+        )
+        self.assertEqual(selected["id"], "task-b")
+
+    def test_unsatisfied_dependency_blocks_selection(self) -> None:
+        task = valid_task()
+        task["dependsOn"] = ["task-parent"]
+        task["definitionHash"] = self.module.compute_definition_hash(task)
+        selected = self.module.next_ready_task(
+            [task],
+            {
+                "task-a": {"status": "pending"},
+                "task-parent": {"status": "retry"},
+            },
+            valid_mission(),
+        )
+        self.assertIsNone(selected)
+
+    def test_task_selection_rejects_execution_role_mismatch(self) -> None:
+        task = valid_task()
+        task.update(
+            {
+                "scopeFiles": ["db/manifests/task-a.json"],
+                "executionRole": "database-schema-executor",
+                "databaseMode": "migration-provider",
+                "databaseCapabilities": ["tables"],
+                "databaseScopes": ["public.app_"],
+                "requiresApproval": True,
+            }
+        )
+        task["definitionHash"] = self.module.compute_definition_hash(task)
+        statuses = {"task-a": {"status": "pending"}}
+
+        self.assertIsNone(
+            self.module.next_ready_task([task], statuses, valid_mission())
+        )
+
+        mission = valid_mission()
+        mission.update(
+            {
+                "executionRole": "database-schema-executor",
+                "databaseMode": "migration-provider",
+                "databaseCapabilities": {
+                    name: (
+                        "approval-required" if name == "tables" else "denied"
+                    )
+                    for name in DATABASE_CAPABILITIES
+                },
+                "databaseScopes": ["public.app_"],
+                "requiresApproval": True,
+            }
+        )
+        mission["limits"]["allowedPaths"] = ["db/manifests/"]
+        selected = self.module.next_ready_task([task], statuses, mission)
+        self.assertEqual(selected["id"], "task-a")
+
+    def test_nonzero_check_cannot_be_overridden_by_pass_verdict(self) -> None:
+        task = valid_task()
+        package = self.module.build_review_package(
+            task=task,
+            base_sha=BASE_SHA,
+            product_hash=PRODUCT_HASH,
+            diff_hash=DIFF_HASH,
+            checks=[
+                {
+                    "command": "python3 -m unittest",
+                    "exitCode": 1,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                }
+            ],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        verdict = pass_verdict(task, package)
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+    def test_definition_or_product_drift_invalidates_pass(self) -> None:
+        task = valid_task()
+        package = self.module.build_review_package(
+            task=task,
+            base_sha=BASE_SHA,
+            product_hash=PRODUCT_HASH,
+            diff_hash=DIFF_HASH,
+            checks=[
+                {
+                    "command": "python3 -m unittest",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                }
+            ],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        verdict = pass_verdict(task, package)
+        verdict["definitionHash"] = "e" * 64
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+        verdict["definitionHash"] = task["definitionHash"]
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_verdict(package, verdict, "f" * 64)
+
+    def test_retry_requires_actionable_review_item(self) -> None:
+        task = valid_task()
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [{"command": "check", "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "now"}],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        verdict = {
+            "verdict": "RETRY",
+            "isolatedContext": True,
+            "productSourceReadOnly": True,
+            "committed": False,
+            "taskId": task["id"],
+            "definitionHash": task["definitionHash"],
+            "baseSha": BASE_SHA,
+            "productHash": PRODUCT_HASH,
+            "diffHash": DIFF_HASH,
+            "acceptance": [{"index": 0, "status": "fail", "evidenceRefs": ["check-0"]}],
+            "reviewItems": [],
+            **validator_bindings(package),
+        }
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+    def test_validator_context_and_tracked_product_bindings_fail_closed(self) -> None:
+        task = valid_task()
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [{"command": "check", "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "now"}],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        verdict = pass_verdict(task, package)
+        self.assertEqual(
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)["verdict"],
+            "PASS",
+        )
+
+        verdict["validatorContextId"] = verdict["executorContextId"]
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+        verdict = {**verdict, **validator_bindings(package)}
+        verdict["trackedProductAfterHash"] = "f" * 64
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+        verdict = {**verdict, **validator_bindings(package)}
+        verdict["validatorInvocationHash"] = "0" * 64
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+    def test_interrupted_work_recovers_to_deferred_or_paused(self) -> None:
+        self.assertEqual(
+            self.module.recover_interrupted("building", True, True), "deferred"
+        )
+        self.assertEqual(
+            self.module.recover_interrupted("validating", False, True), "paused"
+        )
+        self.assertEqual(
+            self.module.recover_interrupted("validating", True, False), "paused"
+        )
+
+    def test_commit_plan_separates_product_and_metadata(self) -> None:
+        task = valid_task()
+        base_sha = "a" * 40
+        product_hash = "b" * 64
+        diff_hash = "c" * 64
+        commit_a_sha = "d" * 40
+        commit_b_sha = "e" * 40
+        package = self.module.build_review_package(
+            task,
+            base_sha,
+            product_hash,
+            diff_hash,
+            [{"command": task["checks"][0], "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "2026-07-12T00:00:00Z"}],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        verdict = pass_verdict(task, package)
+        plan = self.module.build_commit_plan(
+            task,
+            change_id="CHG-001",
+            receipt_id="receipt-001",
+            review_package=package,
+            verdict=verdict,
+            candidate_paths=task["scopeFiles"],
+            base_sha=base_sha,
+            candidate_product_hash=product_hash,
+            candidate_diff_hash=diff_hash,
+            metadata_paths=[
+                ".project-control/changes/change-001.md",
+                ".studio/receipts/receipt-001.json",
+            ],
+        )
+        self.assertEqual(plan["commitA"]["paths"], task["scopeFiles"])
+        self.assertFalse(
+            set(plan["commitA"]["paths"]) & set(plan["commitB"]["paths"])
+        )
+
+        evidence = {
+            "verdictHash": plan["verdictHash"],
+            "commitA": {
+                "sha": commit_a_sha,
+                "parentSha": base_sha,
+                "productHash": product_hash,
+                "diffHash": diff_hash,
+                "paths": task["scopeFiles"],
+                "message": "\n".join(
+                    ["candidate decision", "", *plan["commitA"]["messageBindings"]]
+                ),
+            },
+            "commitB": {
+                "sha": commit_b_sha,
+                "parentSha": commit_a_sha,
+                "productHash": product_hash,
+                "paths": plan["commitB"]["paths"],
+                "message": "\n".join(
+                    [
+                        "bind verified metadata",
+                        "",
+                        *plan["commitB"]["messageBindings"],
+                        f"Commit-A: {commit_a_sha}",
+                    ]
+                ),
+                "receipt": {
+                    "schemaVersion": 1,
+                    "receiptId": plan["receiptId"],
+                    "taskId": plan["taskId"],
+                    "changeId": plan["changeId"],
+                    "verdictHash": plan["verdictHash"],
+                    "productCommitSha": commit_a_sha,
+                    "candidateProductHash": plan["candidateProductHash"],
+                    "candidateDiffHash": plan["candidateDiffHash"],
+                },
+            },
+        }
+        self.assertEqual(
+            self.module.validate_commit_evidence(
+                plan,
+                package,
+                verdict,
+                evidence,
+                current_product_hash=product_hash,
+            )["commitB"]["parentSha"],
+            commit_a_sha,
+        )
+
+        mutated = {**evidence, "verdictHash": "wrong-verdict-hash"}
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_commit_evidence(
+                plan,
+                package,
+                verdict,
+                mutated,
+                current_product_hash=product_hash,
+            )
+
+        mutated = {
+            **evidence,
+            "commitB": {**evidence["commitB"], "productHash": "product-changed-between-commits"},
+        }
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_commit_evidence(
+                plan,
+                package,
+                verdict,
+                mutated,
+                current_product_hash=product_hash,
+            )
+
+        mutated = {
+            **evidence,
+            "commitB": {
+                **evidence["commitB"],
+                "receipt": {
+                    **evidence["commitB"]["receipt"],
+                    "productCommitSha": "unbound-product-commit",
+                },
+            },
+        }
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_commit_evidence(
+                plan,
+                package,
+                verdict,
+                mutated,
+                current_product_hash=product_hash,
+            )
+
+    def test_commit_plan_rejects_non_pass_and_out_of_scope_candidate(self) -> None:
+        task = valid_task()
+        package = self.module.build_review_package(
+            task,
+            "a" * 40,
+            "b" * 64,
+            "c" * 64,
+            [{"command": task["checks"][0], "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "2026-07-12T00:00:00Z"}],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        valid_pass = pass_verdict(task, package)
+        common = {
+            "change_id": "CHG-001",
+            "receipt_id": "RCP-001",
+            "review_package": package,
+            "candidate_paths": task["scopeFiles"],
+            "metadata_paths": [".project-control/receipt.json"],
+            "base_sha": "a" * 40,
+            "candidate_product_hash": "b" * 64,
+            "candidate_diff_hash": "c" * 64,
+        }
+        for status in ("RETRY", "DEFERRED", "BLOCKED", "PAUSED"):
+            with self.subTest(status=status), self.assertRaises(self.module.EvidenceError):
+                self.module.build_commit_plan(task, verdict={"verdict": status}, **common)
+
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.build_commit_plan(task, verdict={"verdict": "PASS"}, **common)
+
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.build_commit_plan(
+                task,
+                verdict=valid_pass,
+                **{**common, "candidate_paths": ["src/outside.py"]},
+            )
+
+    def test_commit_evidence_rejects_duplicate_or_non_trailer_bindings(self) -> None:
+        task = valid_task()
+        package = self.module.build_review_package(
+            task,
+            "a" * 40,
+            "b" * 64,
+            "c" * 64,
+            [{"command": task["checks"][0], "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "2026-07-12T00:00:00Z"}],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        verdict = pass_verdict(task, package)
+        plan = self.module.build_commit_plan(
+            task,
+            "CHG-001",
+            "RCP-001",
+            package,
+            verdict,
+            task["scopeFiles"],
+            [".project-control/receipt.json"],
+            base_sha="a" * 40,
+            candidate_product_hash="b" * 64,
+            candidate_diff_hash="c" * 64,
+        )
+        commit_a_sha = "d" * 40
+        evidence = {
+            "verdictHash": plan["verdictHash"],
+            "commitA": {
+                "sha": commit_a_sha,
+                "parentSha": plan["baseSha"],
+                "productHash": plan["candidateProductHash"],
+                "diffHash": plan["candidateDiffHash"],
+                "paths": plan["commitA"]["paths"],
+                "message": "candidate\n\n" + "\n".join(plan["commitA"]["messageBindings"]),
+            },
+            "commitB": {
+                "sha": "e" * 40,
+                "parentSha": commit_a_sha,
+                "productHash": plan["candidateProductHash"],
+                "paths": plan["commitB"]["paths"],
+                "message": "metadata\n\n" + "\n".join(
+                    [*plan["commitB"]["messageBindings"], f"Commit-A: {commit_a_sha}"]
+                ),
+                "receipt": {
+                    "schemaVersion": 1,
+                    "receiptId": plan["receiptId"],
+                    "taskId": plan["taskId"],
+                    "changeId": plan["changeId"],
+                    "verdictHash": plan["verdictHash"],
+                    "productCommitSha": commit_a_sha,
+                    "candidateProductHash": plan["candidateProductHash"],
+                    "candidateDiffHash": plan["candidateDiffHash"],
+                },
+            },
+        }
+        duplicate = {
+            **evidence,
+            "commitA": {
+                **evidence["commitA"],
+                "message": evidence["commitA"]["message"]
+                + f"\nTask-ID: {plan['taskId']}",
+            },
+        }
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_commit_evidence(
+                plan, package, verdict, duplicate, current_product_hash="b" * 64
+            )
+
+        body_after_trailers = {
+            **evidence,
+            "commitB": {
+                **evidence["commitB"],
+                "message": evidence["commitB"]["message"] + "\nnot a trailer",
+            },
+        }
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_commit_evidence(
+                plan, package, verdict, body_after_trailers, current_product_hash="b" * 64
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

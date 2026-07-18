@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "explicitAuthorization": true,
+  "mode": "full",
+  "provider": "<configured-provider-id>",
+  "controlMode": "manual",
+  "artifactMapHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "contractHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "engineHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "expectedGitHead": "dddddddddddddddddddddddddddddddddddddddd",
+  "executionRole": "code-executor",
+  "databaseMode": "none",
+  "databaseCapabilities": {
+    "tables": "denied",
+    "fields": "denied",
+    "indexes": "denied",
+    "constraints": "denied",
+    "rls": "denied",
+    "rpc": "denied",
+    "triggers": "denied",
+    "views": "denied",
+    "storagePolicies": "denied"
+  },
+  "databaseScopes": [],
+  "requiresApproval": false,
+  "executionPolicy": {
+    "maxStoriesPerBatch": 5,
+    "stopOn": ["retry", "deferred", "blocked", "paused"],
+    "checks": {
+      "story": "focused",
+      "batch": ["typecheck", "build", "domain-tests"],
+      "phase": ["full-tests", "security-review"]
+    },
+    "contractCache": {
+      "keyBy": ["artifactMapHash", "contractHash"]
+    },
+    "parallelism": {
+      "maxImplementationLanes": 2,
+      "maxReadOnlyLanes": 3,
+      "overlappingWrites": "deny"
+    },
+    "evidenceReuse": {
+      "requireSameDefinitionHash": true,
+      "requireSameAcceptanceHash": true,
+      "requireAncestorCommit": true,
+      "requireUnchangedScopeHash": true,
+      "requireReplayableChecks": true
+    },
+    "environmentPolicy": {
+      "missingDisposableDatabase": "deferAffectedTasks"
+    }
+  },
+  "limits": {
+    "maxRounds": 3,
+    "maxSeconds": 900,
+    "maxCostUsd": 2.0,
+    "allowedPaths": ["src/", "tests/"],
+    "network": "deny",
+    "externalWrites": "deny"
+  }
+}

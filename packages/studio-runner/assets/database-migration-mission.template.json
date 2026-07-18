@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "explicitAuthorization": true,
+  "mode": "full",
+  "provider": "<independent-database-migration-provider-id>",
+  "controlMode": "manual",
+  "artifactMapHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "contractHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "engineHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "expectedGitHead": "dddddddddddddddddddddddddddddddddddddddd",
+  "executionRole": "database-schema-executor",
+  "databaseMode": "migration-provider",
+  "databaseCapabilities": {
+    "tables": "approval-required",
+    "fields": "approval-required",
+    "indexes": "denied",
+    "constraints": "denied",
+    "rls": "denied",
+    "rpc": "denied",
+    "triggers": "denied",
+    "views": "denied",
+    "storagePolicies": "denied"
+  },
+  "databaseScopes": ["public.app_"],
+  "requiresApproval": true,
+  "executionPolicy": {
+    "maxStoriesPerBatch": 5,
+    "stopOn": ["retry", "deferred", "blocked", "paused"],
+    "checks": {
+      "story": "focused",
+      "batch": ["manifest-order", "object-dependencies", "function-signatures"],
+      "phase": ["empty-database-replay", "rls", "concurrency", "rollback", "security-review"]
+    },
+    "contractCache": {
+      "keyBy": ["artifactMapHash", "contractHash"]
+    },
+    "parallelism": {
+      "maxImplementationLanes": 2,
+      "maxReadOnlyLanes": 3,
+      "overlappingWrites": "deny"
+    },
+    "evidenceReuse": {
+      "requireSameDefinitionHash": true,
+      "requireSameAcceptanceHash": true,
+      "requireAncestorCommit": true,
+      "requireUnchangedScopeHash": true,
+      "requireReplayableChecks": true
+    },
+    "environmentPolicy": {
+      "missingDisposableDatabase": "deferAffectedTasks"
+    }
+  },
+  "limits": {
+    "maxRounds": 3,
+    "maxSeconds": 900,
+    "maxCostUsd": 2.0,
+    "allowedPaths": ["db/manifests/", ".studio/database-manifests/", ".studio/receipts/"],
+    "network": "deny",
+    "externalWrites": "deny"
+  }
+}

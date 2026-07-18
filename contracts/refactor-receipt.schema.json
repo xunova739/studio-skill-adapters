@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/contracts/refactor-receipt.schema.json",
+  "title": "Autonomous Studio local refactor release receipt",
+  "description": "Fail-closed binding verified between product Commit A and metadata Commit B.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "receiptId",
+    "taskId",
+    "changeId",
+    "taskDefinitionHash",
+    "taskDefinitionSource",
+    "receiptPath",
+    "baseSha",
+    "commitASha",
+    "productPaths",
+    "metadataPaths",
+    "candidateProductHash",
+    "candidateDiffHash",
+    "candidatePreparedAt",
+    "issuedAt",
+    "validator",
+    "verifiedChange",
+    "evidence",
+    "supplementalMetadata",
+    "postCommitBPolicy",
+    "releaseBlocked",
+    "releaseBlockers",
+    "installationAllowed",
+    "publicationAllowed"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "receiptId": { "$ref": "#/$defs/identifier" },
+    "taskId": { "$ref": "#/$defs/identifier" },
+    "changeId": { "$ref": "#/$defs/identifier" },
+    "taskDefinitionHash": { "$ref": "#/$defs/sha256" },
+    "taskDefinitionSource": { "$ref": "#/$defs/fileReference" },
+    "receiptPath": { "$ref": "#/$defs/path" },
+    "baseSha": { "$ref": "#/$defs/gitSha" },
+    "commitASha": { "$ref": "#/$defs/gitSha" },
+    "productPaths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/path" }
+    },
+    "metadataPaths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/path" }
+    },
+    "candidateProductHash": { "$ref": "#/$defs/sha256" },
+    "candidateDiffHash": { "$ref": "#/$defs/sha256" },
+    "candidatePreparedAt": { "type": "string", "format": "date-time" },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "validator": { "$ref": "#/$defs/validatorReference" },
+    "verifiedChange": { "$ref": "#/$defs/changeReference" },
+    "evidence": {
+      "type": "object",
+      "required": ["checks", "eval", "forward", "sourceBaseline"],
+      "properties": {
+        "checks": {
+          "$ref": "#/$defs/evidenceList",
+          "$comment": "Every referenced JSON file must pass tools/verify_release.py _validate_checks_evidence; an outer result=PASS is insufficient."
+        },
+        "eval": {
+          "$ref": "#/$defs/evidenceList",
+          "$comment": "Every referenced JSON file must pass tools/verify_release.py _validate_eval_evidence; an outer result=PASS is insufficient."
+        },
+        "forward": {
+          "$ref": "#/$defs/evidenceList",
+          "$comment": "Every referenced JSON file must pass tools/verify_release.py _validate_forward_evidence; an outer result=PASS is insufficient."
+        },
+        "sourceBaseline": {
+          "$ref": "#/$defs/evidenceList",
+          "$comment": "Every referenced JSON file must pass tools/source_inventory.py validate_release_source_evidence; an outer result=PASS is insufficient."
+        }
+      },
+      "additionalProperties": false
+    },
+    "supplementalMetadata": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/supplementalMetadataReference" }
+    },
+    "postCommitBPolicy": {
+      "type": "object",
+      "required": [
+        "directChildOfCommitA",
+        "exactMetadataPaths",
+        "preserveCandidateProductHash",
+        "cleanWorktreeRequired",
+        "messageTrailers"
+      ],
+      "properties": {
+        "directChildOfCommitA": { "type": "boolean", "const": true },
+        "exactMetadataPaths": { "type": "boolean", "const": true },
+        "preserveCandidateProductHash": { "type": "boolean", "const": true },
+        "cleanWorktreeRequired": { "type": "boolean", "const": true },
+        "messageTrailers": {
+          "type": "array",
+          "prefixItems": [
+            { "const": "Commit-A" },
+            { "const": "Task-ID" },
+            { "const": "Change-ID" },
+            { "const": "Receipt-ID" },
+            { "const": "Verdict-Hash" }
+          ],
+          "minItems": 5,
+          "maxItems": 5
+        }
+      },
+      "additionalProperties": false
+    },
+    "releaseBlocked": { "type": "boolean", "const": true },
+    "releaseBlockers": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "contains": { "const": "credential-rotation-incomplete" },
+      "minContains": 1,
+      "items": {
+        "type": "string",
+        "enum": [
+          "credential-rotation-incomplete",
+          "external-security-owner-approval-missing",
+          "large-file-binary-review-incomplete",
+          "upstream-history-scan-incomplete"
+        ]
+      },
+      "allOf": [
+        {
+          "contains": { "const": "upstream-history-scan-incomplete" },
+          "minContains": 1
+        }
+      ]
+    },
+    "installationAllowed": { "type": "boolean", "const": false },
+    "publicationAllowed": { "type": "boolean", "const": false }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "gitSha": {
+      "type": "string",
+      "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!\\.git(?:/|$))[^\\\\*?\\[\\]{}]+$"
+    },
+    "validatorReference": {
+      "type": "object",
+      "required": ["path", "sha256", "reviewPackage", "verdict", "observedAt"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "reviewPackage": { "$ref": "#/$defs/fileReference" },
+        "verdict": { "type": "string", "const": "PASS" },
+        "observedAt": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "fileReference": {
+      "type": "object",
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      },
+      "additionalProperties": false
+    },
+    "changeReference": {
+      "type": "object",
+      "required": ["path", "sha256", "state"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "state": { "type": "string", "const": "verified" }
+      },
+      "additionalProperties": false
+    },
+    "supplementalMetadataReference": {
+      "type": "object",
+      "required": ["path", "sha256", "kind"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "kind": { "type": "string", "const": "project-control-index" }
+      },
+      "additionalProperties": false
+    },
+    "evidenceReference": {
+      "type": "object",
+      "required": [
+        "path",
+        "sha256",
+        "result",
+        "observedAt",
+        "taskId",
+        "baseSha",
+        "commitASha",
+        "candidateProductHash",
+        "candidateDiffHash"
+      ],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "result": { "type": "string", "const": "PASS" },
+        "observedAt": { "type": "string", "format": "date-time" },
+        "taskId": { "$ref": "#/$defs/identifier" },
+        "baseSha": { "$ref": "#/$defs/gitSha" },
+        "commitASha": { "$ref": "#/$defs/gitSha" },
+        "candidateProductHash": { "$ref": "#/$defs/sha256" },
+        "candidateDiffHash": { "$ref": "#/$defs/sha256" }
+      },
+      "additionalProperties": false
+    },
+    "evidenceList": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/evidenceReference" }
+    }
+  },
+  "additionalProperties": false
+}

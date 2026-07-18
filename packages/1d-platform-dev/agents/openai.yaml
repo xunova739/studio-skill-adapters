@@ -1,0 +1,7 @@
+interface:
+  display_name: "OneDay Platform Adaptation"
+  short_description: "Audit and gate safe OneDay company adaptation"
+  default_prompt: "Use $1d-platform-dev to inspect OneDay compatibility, separate local gaps from company-only actions, and preserve the project's data and security contracts."
+
+policy:
+  allow_implicit_invocation: true

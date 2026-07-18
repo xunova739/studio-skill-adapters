@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/autonomy-policy.schema.json",
+  "title": "Bounded Main Seat autonomy policy",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "mainSeatPromptHash",
+    "providerRuntimeVersion",
+    "decisionAuthority",
+    "heartbeatPolicy",
+    "maxConsecutiveRetries",
+    "notificationPolicy",
+    "skillRouting"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "mainSeatPromptHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "providerRuntimeVersion": { "type": "string", "const": "studio-safe-runtime-v1" },
+    "decisionAuthority": {
+      "type": "object",
+      "required": [
+        "autoActions",
+        "notifyActions",
+        "approvalRequiredActions",
+        "forbiddenCapabilities"
+      ],
+      "properties": {
+        "autoActions": { "$ref": "#/$defs/actions" },
+        "notifyActions": { "$ref": "#/$defs/actions" },
+        "approvalRequiredActions": { "$ref": "#/$defs/actions" },
+        "forbiddenCapabilities": {
+          "type": "array",
+          "minItems": 8,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "approve_database",
+              "edit_product",
+              "expand_mission",
+              "install_global",
+              "merge_git",
+              "read_credentials",
+              "validate_own_work",
+              "weaken_checks"
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "heartbeatPolicy": {
+      "type": "object",
+      "required": ["intervalSeconds", "leaseSeconds", "idleTickSeconds", "maxIdleTicks"],
+      "properties": {
+        "intervalSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 },
+        "leaseSeconds": { "type": "integer", "minimum": 2, "maximum": 86400 },
+        "idleTickSeconds": { "type": "integer", "minimum": 1, "maximum": 86400 },
+        "maxIdleTicks": { "type": "integer", "minimum": 1, "maximum": 100 }
+      },
+      "additionalProperties": false
+    },
+    "maxConsecutiveRetries": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "notificationPolicy": { "type": "string", "enum": ["on-change", "on-risk", "always"] },
+    "skillRouting": {
+      "type": "object",
+      "required": ["governance", "creator", "refinement", "installer", "installation"],
+      "properties": {
+        "governance": { "const": "skill-governance-router" },
+        "creator": { "const": "skill-creator" },
+        "refinement": { "const": "luban" },
+        "installer": { "const": "skill-installer" },
+        "installation": { "const": "explicit-only" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "$defs": {
+    "actions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "request_clarification",
+          "select_task",
+          "propose_wave",
+          "retry_current",
+          "defer_affected",
+          "pause_run",
+          "stop_run",
+          "escalate_approval",
+          "request_planning_revision",
+          "request_research",
+          "finalize_phase"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

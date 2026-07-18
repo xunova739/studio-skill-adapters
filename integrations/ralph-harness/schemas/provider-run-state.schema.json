@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/provider-run-state.schema.json",
+  "title": "Single authoritative autonomous Provider run state",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "runId",
+    "revision",
+    "status",
+    "controlMode",
+    "missionHash",
+    "authorizationHash",
+    "authorizationExpiresAt",
+    "contractHash",
+    "productHash",
+    "expectedGitHead",
+    "mainSeatPromptHash",
+    "providerRuntimeVersion",
+    "createdAt",
+    "updatedAt",
+    "lastHeartbeatAt",
+    "lastProgressAt",
+    "leaseExpiresAt",
+    "heartbeatCount",
+    "modelInvocationCount",
+    "idleTicks",
+    "heartbeatPolicy",
+    "maxConsecutiveRetries",
+    "requiredTaskIds",
+    "taskDefinitionHashes",
+    "activeTaskIds",
+    "completedTaskIds",
+    "deferredTaskIds",
+    "blockedTaskIds",
+    "retryCounts",
+    "budgetRemaining",
+    "grantedActions",
+    "processedEventIds",
+    "lastDecisionHash",
+    "lastEventId",
+    "lastEventHash",
+    "pauseReason",
+    "stopRequested",
+    "completionEvidenceHash",
+    "stateHash"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "runId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "status": {
+      "type": "string",
+      "enum": [
+        "running",
+        "paused",
+        "stopped",
+        "awaiting-approval",
+        "awaiting-clarification",
+        "phase-complete",
+        "completed",
+        "blocked"
+      ]
+    },
+    "controlMode": { "const": "autonomous" },
+    "missionHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "authorizationHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "authorizationExpiresAt": { "type": "string", "format": "date-time" },
+    "contractHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "productHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "expectedGitHead": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "mainSeatPromptHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "providerRuntimeVersion": { "const": "studio-safe-runtime-v1" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "lastHeartbeatAt": { "type": "string", "format": "date-time" },
+    "lastProgressAt": { "type": "string", "format": "date-time" },
+    "leaseExpiresAt": { "type": "string", "format": "date-time" },
+    "heartbeatCount": { "type": "integer", "minimum": 0 },
+    "modelInvocationCount": { "type": "integer", "minimum": 0 },
+    "idleTicks": { "type": "integer", "minimum": 0 },
+    "heartbeatPolicy": {
+      "type": "object",
+      "required": ["intervalSeconds", "leaseSeconds", "idleTickSeconds", "maxIdleTicks"],
+      "properties": {
+        "intervalSeconds": { "type": "integer", "minimum": 1 },
+        "leaseSeconds": { "type": "integer", "minimum": 2 },
+        "idleTickSeconds": { "type": "integer", "minimum": 1 },
+        "maxIdleTicks": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "maxConsecutiveRetries": { "type": "integer", "minimum": 0, "maximum": 10 },
+    "requiredTaskIds": { "$ref": "#/$defs/taskIds" },
+    "taskDefinitionHashes": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    },
+    "activeTaskIds": { "$ref": "#/$defs/taskIds" },
+    "completedTaskIds": { "$ref": "#/$defs/taskIds" },
+    "deferredTaskIds": { "$ref": "#/$defs/taskIds" },
+    "blockedTaskIds": { "$ref": "#/$defs/taskIds" },
+    "retryCounts": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "budgetRemaining": {
+      "type": "object",
+      "required": ["rounds", "seconds", "costUsd"],
+      "properties": {
+        "rounds": { "type": "integer", "minimum": 0 },
+        "seconds": { "type": "integer", "minimum": 0 },
+        "costUsd": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "grantedActions": { "$ref": "#/$defs/taskIds" },
+    "processedEventIds": {
+      "type": "array",
+      "maxItems": 128,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" }
+    },
+    "lastDecisionHash": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      ]
+    },
+    "lastEventId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "lastEventHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "pauseReason": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" }
+      ]
+    },
+    "stopRequested": { "type": "boolean" },
+    "completionEvidenceHash": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      ]
+    },
+    "stateHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "$defs": {
+    "taskIds": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" }
+    }
+  },
+  "additionalProperties": false
+}

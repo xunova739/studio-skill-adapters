@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "adapter": "claude-code",
+  "coreStateOwner": false,
+  "defaultInstall": false,
+  "scope": "project-only",
+  "inputContract": "stdin-json",
+  "legacyEnvironmentInput": false,
+  "globalSettingsWrite": false,
+  "supportsPreviewApplyUninstall": true
+}

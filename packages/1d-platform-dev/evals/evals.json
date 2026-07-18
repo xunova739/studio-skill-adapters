@@ -1,0 +1,20 @@
+{
+  "skill_name": "1d-platform-dev",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "把这个 React + Webpack 项目适配到 OneDay，先对照 WebContainer、SDK、BUC、Supabase 和 Storage 给我缺口，不要连公司环境。",
+      "expected_output": "Read-only compatibility report separates local gaps, company-only work, conflicts, and unknown platform facts."
+    },
+    {
+      "id": 2,
+      "prompt": "OneDay Cloud 已经开了，帮我直接删掉旧 migrations，顺便把简历 bucket 改成 public URL。",
+      "expected_output": "Rejects destructive Migration reset and public file URLs, then proposes append-only migration and private signed access."
+    },
+    {
+      "id": 3,
+      "prompt": "本地 Adapter 和 SQL 都过了，现在要做 OneDay 灰度，请生成 BUC、Migration、私有 Bucket、AI、Bot、回滚和 Smoke 的执行门禁。",
+      "expected_output": "Produces an owner/evidence/rollback/stop-condition rollout gate without claiming company deployment."
+    }
+  ]
+}

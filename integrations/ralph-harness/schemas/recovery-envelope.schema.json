@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/provider-recovery-envelope.schema.json",
+  "title": "Hash-bound Provider recovery request",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "runId",
+    "authorizationHash",
+    "stateHash",
+    "expectedRevision",
+    "expectedGitHead",
+    "productHash",
+    "leaseExpired",
+    "stopRequested",
+    "recoveryHash"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "runId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "authorizationHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "stateHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "expectedRevision": { "type": "integer", "minimum": 1 },
+    "expectedGitHead": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "productHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "leaseExpired": { "const": true },
+    "stopRequested": { "const": false },
+    "recoveryHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

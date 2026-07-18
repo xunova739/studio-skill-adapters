@@ -1,0 +1,106 @@
+{
+  "acceptanceCriteria": [
+    {
+      "criterion": "Static expectations have an executable eval runner",
+      "index": 0
+    },
+    {
+      "criterion": "Migration, source disposition, architecture, provider, safety, and testing contracts are self-contained",
+      "index": 1
+    },
+    {
+      "criterion": "All Skills validate and all local references close",
+      "index": 2
+    }
+  ],
+  "baseSha": "560f5f9a2bec38a4a9f1a6197750516225985817",
+  "checks": [
+    {
+      "checkedAt": "2026-07-12T13:15:33.774598Z",
+      "command": "python3 -m unittest discover -s tests -v",
+      "exitCode": 0,
+      "id": "check-0",
+      "outputHash": "e7e9a9e8059083d102241ef46f5effc74e32dfb368cd11f45ce564b7accacbf3"
+    },
+    {
+      "checkedAt": "2026-07-12T13:15:17.556965Z",
+      "command": "python3 -m unittest discover -s tests -p test_official_skill_validation.py -v",
+      "exitCode": 0,
+      "id": "check-1",
+      "outputHash": "53b6415f52183857edaaa30e2cce5dbcdac91879319e5bbc611c4be027ba97e8"
+    },
+    {
+      "checkedAt": "2026-07-12T13:16:13.824052Z",
+      "command": "python3 evals/run_evals.py",
+      "exitCode": 0,
+      "id": "check-2",
+      "outputHash": "fac09763c85a7a923684ddab565b549f854e48077d66ebeb9857a09f0f069aaa"
+    },
+    {
+      "checkedAt": "2026-07-12T13:15:17.316548Z",
+      "command": "python3 tools/check_distribution.py .",
+      "exitCode": 0,
+      "id": "check-3",
+      "outputHash": "a4cf3918ec91279010bf0f60af92c4ceee198c8750eef212e753ba71ed820502"
+    },
+    {
+      "checkedAt": "2026-07-12T13:15:17.314417Z",
+      "command": "git diff --cached --check",
+      "exitCode": 0,
+      "id": "check-4",
+      "outputHash": "9e457f63cc3e0854844fecca6675d92a665d22fe23ee7ff368ae44d786e1b519"
+    },
+    {
+      "checkedAt": "2026-07-12T13:15:18.170862Z",
+      "command": "python3 tools/safe_secret_scan.py --source refactor=. --output <in-memory>",
+      "exitCode": 0,
+      "id": "check-5",
+      "outputHash": "458144e5006d2ed692dc0ad74bcf562963bc9674412b55271d407ce8ba7b07c6"
+    }
+  ],
+  "databaseCapabilities": [],
+  "databaseMode": "none",
+  "databaseScopes": [],
+  "databaseValidationEvidence": null,
+  "definitionHash": "b7f540a8d20b38c4df245347a8cb577fa714fb7137814cd549a5ff7f33e0cabd",
+  "diffHash": "4c2b003fbff413244ae070eb050e3f086f463498d25871bfa532eef49e372eb1",
+  "executionRole": "code-executor",
+  "executorContextId": "019f5572-8db5-7a91-b9f0-db4ce084ce01",
+  "packageHash": "d89ce69b3bb8a7cb55403cd7d38e06c32c2a39b79e2a4e8c1cc1fb0e6d84f97d",
+  "productHash": "04c3dadc1318378204b3b52e0a7ef386a30e82fd4b7a174f0fa1a2545c1ccc2d",
+  "requiresApproval": false,
+  "schemaVersion": 1,
+  "scopeFiles": [
+    ".gitignore",
+    ".studio/artifact-map.json",
+    "AGENTS.md",
+    "adapters/",
+    "contracts/",
+    "evals/",
+    "integrations/",
+    "packages/",
+    "project-context/",
+    "tests/",
+    "tools/",
+    "docs/ARCHITECTURE.md",
+    "docs/DATABASE-MIGRATION.md",
+    "docs/MIGRATION.md",
+    "docs/P0-EVIDENCE.md",
+    "docs/PRD.md",
+    "docs/PROVIDER-INTEGRATION.md",
+    "docs/TASKS.md",
+    "docs/TESTING.md",
+    "docs/refactor-plan.md",
+    "docs/security-and-source-baseline.md",
+    "docs/source-disposition.md"
+  ],
+  "taskId": "RF-005",
+  "trackedProductBeforeHash": "04c3dadc1318378204b3b52e0a7ef386a30e82fd4b7a174f0fa1a2545c1ccc2d",
+  "validatorContextId": "019f5673-3fef-7d82-8ba1-e4c8389c3c43",
+  "validatorInvocationHash": "355d3aa60fb669ed677451f0851536dc53f11c5c6e9a617dcc82493596f5fa45",
+  "validatorPolicy": {
+    "committed": false,
+    "isolatedContext": true,
+    "productSourceReadOnly": true
+  }
+}

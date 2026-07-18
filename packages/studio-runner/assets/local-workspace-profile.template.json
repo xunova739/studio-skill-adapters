@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 2,
+  "providerId": "local-workspace",
+  "communication": {
+    "provider": "lark-cli",
+    "executable": "lark-cli",
+    "authentication": "split-user-oauth-and-bot-app-session",
+    "userResources": {
+      "identity": "user",
+      "authVerified": false
+    },
+    "botMessages": {
+      "identity": "bot",
+      "capabilityVerified": false,
+      "verificationBasis": "unverified",
+      "command": "lark-cli im +messages-send",
+      "requiredScope": "im:message:send_as_bot"
+    },
+    "routes": {
+      "documents": { "skill": "lark-doc", "identity": "user", "status": "blocked-unverified-user-auth" },
+      "base": { "skill": "lark-base", "identity": "user", "status": "blocked-unverified-user-auth" },
+      "sheets": { "skill": "lark-sheets", "identity": "user", "status": "blocked-unverified-user-auth" },
+      "drive": { "skill": "lark-drive", "identity": "user", "status": "blocked-unverified-user-auth" },
+      "messages": { "skill": "lark-im", "identity": "bot", "status": "blocked-unverified-bot-capability" }
+    },
+    "credentialStorage": "forbidden"
+  },
+  "sourceControl": {
+    "provider": "github",
+    "repository": "xunova739/studio-skill-adapters",
+    "remoteName": "origin",
+    "remoteUrl": "https://github.com/xunova739/studio-skill-adapters.git",
+    "defaultBranch": "main",
+    "publishPolicy": "explicit-demand-branch-draft-pr",
+    "autoPush": false,
+    "forcePush": false
+  },
+  "deniedLegacyProviders": [
+    "dingtalk-mcp",
+    "gitlab",
+    "internal-cloud-schedulers"
+  ],
+  "externalWrites": "explicit-only"
+}

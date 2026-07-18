@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/handoff-pointer.schema.json",
+  "title": "Cross-context handoff pointer without copied source bodies",
+  "type": "object",
+  "required": [
+    "schemaVersion", "runId", "taskId", "taskDefinitionHash", "expectedGitHead",
+    "contextPlanHash", "deliveryReceiptHash", "openReviewItems", "nextSafeAction", "handoffHash"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "runId": { "$ref": "#/$defs/id" },
+    "taskId": { "$ref": "#/$defs/id" },
+    "taskDefinitionHash": { "$ref": "#/$defs/hash" },
+    "expectedGitHead": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "contextPlanHash": { "$ref": "#/$defs/hash" },
+    "deliveryReceiptHash": { "$ref": "#/$defs/hash" },
+    "openReviewItems": { "type": "array", "items": { "type": "string" } },
+    "nextSafeAction": { "enum": ["resume-building", "resume-validating", "repair-review-items", "scope-review"] },
+    "handoffHash": { "$ref": "#/$defs/hash" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

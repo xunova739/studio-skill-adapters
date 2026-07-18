@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "adapter": "codex",
+  "coreStateOwner": false,
+  "defaultInstall": false,
+  "projectContext": "AGENTS.md",
+  "platformDifference": "No implicit Claude Hook installation; use native subagents for isolated validation.",
+  "globalConfigurationWrite": false
+}

@@ -1,0 +1,16 @@
+{
+  "id": "task-migration-001",
+  "dependsOn": [],
+  "scopeFiles": ["db/manifests/task-migration-001.json"],
+  "acceptanceCriteria": ["Migration artifact is deterministic and reviewable"],
+  "checks": ["database-provider validate --task task-migration-001"],
+  "externalOnly": false,
+  "executionRole": "database-schema-executor",
+  "databaseMode": "migration-provider",
+  "databaseCapabilities": ["tables", "fields"],
+  "databaseScopes": ["public.app_"],
+  "requiresApproval": true,
+  "minimumCheckLevel": "story",
+  "semanticConflictKeys": ["db-object:public.app_"],
+  "definitionHash": "6335b1e0f617f8347ee408129f08884a14685b84dbe331c14453a461d799649d"
+}

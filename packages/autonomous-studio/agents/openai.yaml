@@ -1,0 +1,7 @@
+interface:
+  display_name: "Autonomous Studio"
+  short_description: "Inspect project lifecycle and route one safe action"
+  default_prompt: "Use $autonomous-studio to inspect this repository and choose one safe next action."
+
+policy:
+  allow_implicit_invocation: true

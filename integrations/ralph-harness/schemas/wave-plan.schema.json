@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/ralph-wave-plan.schema.json",
+  "title": "Planning-only controlled implementation wave",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "waveId",
+    "executionRole",
+    "planningOnly",
+    "runnable",
+    "providerRunResume",
+    "integrationBranch",
+    "baseHeadHash",
+    "integrationHeadHash",
+    "stable",
+    "implementationLaneBudget",
+    "readOnlyLaneBudget",
+    "databaseMigrationApplyConcurrency",
+    "rollingRefill",
+    "candidateTransport",
+    "retryEscalation",
+    "stop",
+    "stopTaskId",
+    "stopReason",
+    "laneCount",
+    "lanes",
+    "rejectedTasks",
+    "waveHash"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "waveId": { "type": "string" },
+    "executionRole": {
+      "enum": ["code-executor", "database-schema-executor"]
+    },
+    "planningOnly": { "const": true },
+    "runnable": { "const": false },
+    "providerRunResume": { "const": "blocked" },
+    "integrationBranch": { "type": "string" },
+    "baseHeadHash": { "$ref": "#/$defs/hash" },
+    "integrationHeadHash": { "$ref": "#/$defs/hash" },
+    "stable": { "type": "boolean" },
+    "implementationLaneBudget": { "type": "integer", "minimum": 1, "maximum": 3 },
+    "readOnlyLaneBudget": { "type": "integer", "minimum": 1, "maximum": 8 },
+    "databaseMigrationApplyConcurrency": { "const": 1 },
+    "rollingRefill": {
+      "const": {
+        "enabled": true,
+        "refillFromFreshReadinessProjection": true,
+        "refillWhen": ["candidate_queued", "retry_handoff_recorded"],
+        "waitForWholeWave": false,
+        "readOnlyAuditQualifiesAsPreparedCandidate": false,
+        "preparedCandidateRequires": [
+          "task-revision",
+          "base-head",
+          "branch-worktree",
+          "exact-changed-paths",
+          "scope-semantic-resource-hashes",
+          "acceptance-matrix",
+          "focused-check-evidence",
+          "builder-validator-contexts",
+          "review-package"
+        ],
+        "staleWorktreePolicy": "preserve-and-report",
+        "outOfScopeWorktreePolicy": "reject"
+      }
+    },
+    "candidateTransport": {
+      "const": {
+        "preReviewCommitAllowed": false,
+        "postPassTransportCommitRequiresExplicitGitAuthority": true,
+        "transportCommitMustMatchReviewedTree": true,
+        "transportCommitHasPassOrMergeAuthority": false,
+        "integrationApplyMode": "no-official-commit",
+        "freshIntegrationValidatorRequired": true,
+        "remoteRequired": false,
+        "pushOrDraftPrPolicy": "separate-explicit-action"
+      }
+    },
+    "retryEscalation": {
+      "const": {
+        "validatorReviewsAllAcceptanceCriteria": true,
+        "earlyReturnAfterFirstIssue": false,
+        "firstRetryRequiresPatternScan": true,
+        "secondConsecutiveRetryRequiresRootCauseAudit": true,
+        "secondConsecutiveRetryRequiresRebuiltAcceptanceMatrix": true,
+        "literalReviewItemOnlyPatchEligibleForImmediateResubmission": false
+      }
+    },
+    "stop": { "type": "boolean" },
+    "stopTaskId": { "type": ["string", "null"] },
+    "stopReason": {
+      "type": ["string", "null"],
+      "enum": [null, "retry", "deferred", "blocked", "paused"]
+    },
+    "laneCount": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "lanes": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/lane" }
+    },
+    "rejectedTasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["taskId", "reason"],
+        "properties": {
+          "taskId": { "type": "string" },
+          "reason": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "waveHash": { "$ref": "#/$defs/hash" }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "lane": {
+      "type": "object",
+      "required": [
+        "laneId",
+        "taskId",
+        "tasksPerLane",
+        "state",
+        "branch",
+        "worktree",
+        "builderContext",
+        "focusedChecks",
+        "checksHash",
+        "acceptanceCriteria",
+        "acceptanceHash",
+        "validatorContext",
+        "lifecycleStates",
+        "terminalCandidateStates",
+        "candidatePassHasMergeAuthority",
+        "scopeFiles",
+        "scopeHash",
+        "semanticConflictKeys",
+        "semanticHash",
+        "resourceLocks",
+        "definitionHash",
+        "databaseMigrationApply",
+        "planHash"
+      ],
+      "properties": {
+        "laneId": { "type": "string" },
+        "taskId": { "type": "string" },
+        "tasksPerLane": { "const": 1 },
+        "state": { "const": "planned" },
+        "branch": { "type": "string" },
+        "worktree": { "type": "string" },
+        "builderContext": { "$ref": "#/$defs/builderContext" },
+        "focusedChecks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "checksHash": { "$ref": "#/$defs/hash" },
+        "acceptanceCriteria": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "acceptanceHash": { "$ref": "#/$defs/hash" },
+        "validatorContext": { "$ref": "#/$defs/validatorContext" },
+        "lifecycleStates": {
+          "const": [
+            "planned",
+            "builder_running",
+            "focused_checks",
+            "validator_running",
+            "retry",
+            "candidate_pass",
+            "queued",
+            "invalidated"
+          ]
+        },
+        "terminalCandidateStates": {
+          "const": ["retry", "candidate_pass"]
+        },
+        "candidatePassHasMergeAuthority": { "const": false },
+        "scopeFiles": { "type": "array", "minItems": 1 },
+        "scopeHash": { "$ref": "#/$defs/hash" },
+        "semanticConflictKeys": { "type": "array", "uniqueItems": true },
+        "semanticHash": { "$ref": "#/$defs/hash" },
+        "resourceLocks": { "type": "array", "uniqueItems": true },
+        "definitionHash": { "$ref": "#/$defs/hash" },
+        "databaseMigrationApply": { "type": "boolean" },
+        "planHash": { "$ref": "#/$defs/hash" }
+      },
+      "additionalProperties": false
+    },
+    "builderContext": {
+      "type": "object",
+      "required": ["contextId", "taskId", "fresh", "productAccess", "branch", "worktree"],
+      "properties": {
+        "contextId": { "type": "string", "minLength": 1 },
+        "taskId": { "type": "string", "minLength": 1 },
+        "fresh": { "const": true },
+        "productAccess": { "const": "write" },
+        "branch": { "type": "string", "minLength": 1 },
+        "worktree": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "validatorContext": {
+      "type": "object",
+      "required": ["contextId", "taskId", "fresh", "productAccess", "separateFromBuilder", "branch", "worktree"],
+      "properties": {
+        "contextId": { "type": "string", "minLength": 1 },
+        "taskId": { "type": "string", "minLength": 1 },
+        "fresh": { "const": true },
+        "productAccess": { "const": "read-only" },
+        "separateFromBuilder": { "const": true },
+        "branch": { "type": "string", "minLength": 1 },
+        "worktree": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

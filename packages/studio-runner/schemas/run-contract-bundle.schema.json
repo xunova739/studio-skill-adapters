@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/studio-runner-run-contract-bundle.schema.json",
+  "title": "Body-free Run Contract Bundle",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "runId",
+    "artifactMapHash",
+    "contractHash",
+    "cacheKey",
+    "contracts",
+    "storySectionRefs",
+    "bundleHash"
+  ],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "runId": { "type": "string", "minLength": 1 },
+    "artifactMapHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "contractHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "cacheKey": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "contracts": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["artifactId", "artifactHash", "sections"],
+        "properties": {
+          "artifactId": {
+            "type": "string",
+            "enum": ["prd", "architecture", "permissions", "data", "tests"]
+          },
+          "artifactHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "sections": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["sectionId", "sectionHash"],
+              "properties": {
+                "sectionId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                },
+                "sectionHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "allOf": [
+        { "contains": { "properties": { "artifactId": { "const": "prd" } }, "required": ["artifactId"] } },
+        { "contains": { "properties": { "artifactId": { "const": "architecture" } }, "required": ["artifactId"] } },
+        { "contains": { "properties": { "artifactId": { "const": "permissions" } }, "required": ["artifactId"] } },
+        { "contains": { "properties": { "artifactId": { "const": "data" } }, "required": ["artifactId"] } },
+        { "contains": { "properties": { "artifactId": { "const": "tests" } }, "required": ["artifactId"] } }
+      ]
+    },
+    "storySectionRefs": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "type": "object",
+          "required": ["artifactId", "sectionId"],
+          "properties": {
+            "artifactId": {
+              "type": "string",
+              "enum": ["prd", "architecture", "permissions", "data", "tests"]
+            },
+            "sectionId": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "bundleHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/task-occupancy.schema.json",
+  "title": "Provider-owned Task occupancy projection",
+  "type": "object",
+  "required": ["schemaVersion", "observedAt", "entries", "occupancyHash"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "observedAt": { "type": "string", "format": "date-time" },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["taskId", "state", "claim", "worktrees", "candidates"],
+        "properties": {
+          "taskId": { "$ref": "#/$defs/id" },
+          "state": { "enum": ["free", "observed-worktree", "claimed", "prepared", "candidate"] },
+          "claim": {
+            "oneOf": [
+              { "type": "null" },
+              {
+                "type": "object",
+                "required": ["laneId", "ownerContextId", "leaseExpiresAt"],
+                "properties": {
+                  "laneId": { "$ref": "#/$defs/id" },
+                  "ownerContextId": { "$ref": "#/$defs/id" },
+                  "leaseExpiresAt": { "type": "string", "format": "date-time" }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "worktrees": { "type": "array", "items": { "type": "object" } },
+          "candidates": { "type": "array", "items": { "type": "object" } }
+        },
+        "additionalProperties": false
+      }
+    },
+    "occupancyHash": { "$ref": "#/$defs/hash" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/context-delivery-receipt.schema.json",
+  "title": "Provider evidence that required context reached one model context",
+  "type": "object",
+  "required": [
+    "schemaVersion", "taskId", "taskDefinitionHash", "expectedGitHead",
+    "contextPlanHash", "contextId", "deliveredFiles", "fullReadCoverage",
+    "missingFiles", "truncatedFiles", "gate", "deliveryReceiptHash"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "taskId": { "$ref": "#/$defs/id" },
+    "taskDefinitionHash": { "$ref": "#/$defs/hash" },
+    "expectedGitHead": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "contextPlanHash": { "$ref": "#/$defs/hash" },
+    "contextId": { "$ref": "#/$defs/id" },
+    "deliveredFiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "contentHash", "requiredMode", "deliveredMode", "lineCount", "deliveredLineCount"],
+        "properties": {
+          "path": { "$ref": "#/$defs/path" },
+          "contentHash": { "$ref": "#/$defs/hash" },
+          "requiredMode": { "enum": ["full", "inspect"] },
+          "deliveredMode": { "enum": ["full", "inspect", "truncated"] },
+          "lineCount": { "type": "integer", "minimum": 0 },
+          "deliveredLineCount": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "fullReadCoverage": { "const": 1.0 },
+    "missingFiles": { "type": "array", "maxItems": 0 },
+    "truncatedFiles": { "type": "array", "maxItems": 0 },
+    "gate": { "const": "context-ready" },
+    "deliveryReceiptHash": { "$ref": "#/$defs/hash" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "path": { "type": "string", "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\]+$" }
+  },
+  "additionalProperties": false
+}

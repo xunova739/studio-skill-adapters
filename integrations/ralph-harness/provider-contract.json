@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "providerId": "ralph-ai-coding-harness",
+  "sourceMode": "read-only-runtime-configured",
+  "executionPolicy": "execution-policy.json",
+  "runtimePolicy": "runtime-policy.json",
+  "hashes": {
+    "installProjectControlSha256": "d3f5abbc31f98ce27d467fbf22aa19459f0a01f03f53378d1a766459c1825d75",
+    "installFullHarnessSha256": "45c248ab0e0cc063935f62f666773cc41d5b1b6565b2f4beceb8996a12af9eb2",
+    "installHarnessSha256": "52d34b5623cd4486d87c4d507515c5c55e9e5aef5a5f0f826d6d569a09a330af",
+    "ensureAgentCenterSha256": "0bf6facba09607943a19bc0810dda462736d283dc883e6c7fb68cfa10fd7b334",
+    "providerPayloadAggregateSha256": "a72df65ecd626db5eb51711c0e0bdd1dd2ef2c9fdc6b29e3d829cdddb91e3dc4"
+  },
+  "capabilities": {
+    "control": "staging-supported",
+    "full": "staging-supported",
+    "context": "studio-owned",
+    "agentCenter": "partial",
+    "runResume": "blocked",
+    "unsafePermissionFlags": true,
+    "autoGitSideEffects": true,
+    "overwrite": "forbidden"
+  },
+  "waveScheduler": {
+    "contract": "wave-scheduler-contract.json",
+    "script": "scripts/wave_scheduler.py",
+    "wavePlanSchema": "schemas/wave-plan.schema.json",
+    "mergeQueueSchema": "schemas/merge-queue.schema.json",
+    "planningOnly": true,
+    "runnable": false
+  },
+  "taskContext": {
+    "contract": "../../packages/studio-runner/references/task-context-contract.md",
+    "contractScript": "../../packages/studio-runner/scripts/task_context_contract.py",
+    "discoveryScript": "scripts/task_context_provider.py",
+    "contextPlanSchema": "../../packages/studio-runner/schemas/task-context-plan.schema.json",
+    "deliveryReceiptSchema": "../../packages/studio-runner/schemas/context-delivery-receipt.schema.json",
+    "scopeGapSchema": "../../packages/studio-runner/schemas/scope-gap.schema.json",
+    "handoffPointerSchema": "../../packages/studio-runner/schemas/handoff-pointer.schema.json",
+    "occupancySchema": "schemas/task-occupancy.schema.json",
+    "writeScopeRemainsFrozen": true,
+    "repositoryDiscoveryReadOnly": true,
+    "fullReadCoverageRequired": 1.0,
+    "modelVendorAgnostic": true,
+    "providerBuildsSourceHashes": true,
+    "modelSelfReportedHashesAccepted": false,
+    "hashGatePhases": ["builder-start", "validator-start", "finalize"],
+    "candidatePassBindsValidatorContextPlanAndDelivery": true,
+    "ephemeralSourceBodiesPersisted": false,
+    "noIdleSelector": "select_no_idle_action",
+    "scopeGapOwnershipResolver": "resolve_scope_gap_ownership",
+    "scopeAmendmentRequiresNoCanonicalOwner": true,
+    "blockedTaskWalksUnfinishedDependencies": true,
+    "existingCandidatePreferredOverRebuild": true,
+    "runtimeOwner": "provider-state-and-event-chain"
+  },
+  "safeRuntime": {
+    "providerId": "studio-safe-runtime",
+    "runtimeVersion": "studio-safe-runtime-v1",
+    "lifecycle": "project-scoped-supported",
+    "mainSeat": "prompt-and-decision-contract-supported",
+    "heartbeat": "deterministic-supported",
+    "processAdapter": "hash-bound-fixture-supported",
+    "productionAgentAdapter": "unconfigured",
+    "realAgentRunResume": "blocked",
+    "realRalphRunResume": "blocked"
+  },
+  "manifest": {
+    "candidateFileCount": 59,
+    "allowedFiles": [
+      ".project-control/README.md",
+      ".project-control/bug-index.md",
+      ".project-control/bugs/README.md",
+      ".project-control/change-index.md",
+      ".project-control/changes/README.md",
+      ".project-control/decision-log.md",
+      ".project-control/decisions/README.md",
+      ".project-control/reality-ledger.md",
+      ".project-control/templates/BUG_RECORD_TEMPLATE.md",
+      ".project-control/templates/CHANGE_RECORD_TEMPLATE.md",
+      ".project-control/templates/DECISION_RECORD_TEMPLATE.md",
+      "scripts/ralph/README.md",
+      "scripts/ralph/dashboard-p.html",
+      "scripts/ralph/dashboard.html",
+      "scripts/ralph/dashboard.py",
+      "scripts/ralph/prompts/AGENTS.md",
+      "scripts/ralph/prompts/CLAUDE.md",
+      "scripts/ralph/prompts/builder.md",
+      "scripts/ralph/prompts/review-aggregator.md",
+      "scripts/ralph/prompts/validator.md",
+      "scripts/ralph/ralph.py",
+      "scripts/ralph/ralphctl.py",
+      "scripts/ralph/schemas/builder-output.schema.json",
+      "scripts/ralph/schemas/review-aggregator-output.schema.json",
+      "scripts/ralph/schemas/validator-output.schema.json",
+      "scripts/ralph/templates/prd.template.json",
+      "scripts/ralph/templates/progress.template.txt",
+      "scripts/ralph/templates/story-state.template.json",
+      "scripts/ralph/打开面板.command",
+      "scripts/ralph/新执行副本并聊天.command",
+      "scripts/ralph/新需求-源码.command",
+      ".claude/AGENTS-template.md",
+      ".claude/commands/create-rules.md",
+      ".claude/commands/plan-feature.md",
+      ".claude/commands/prime.md",
+      ".claude/skills/agent-browser-skill/SKILL.md",
+      ".claude/skills/prd/SKILL.md",
+      ".claude/skills/ralph/SKILL.md",
+      ".claude/skills/ralph/scripts/repair_prd_json.py",
+      ".agents/AGENTS-template.md",
+      ".agents/commands/create-rules.md",
+      ".agents/commands/plan-feature.md",
+      ".agents/commands/prime.md",
+      ".agents/skills/agent-browser-skill/SKILL.md",
+      ".agents/skills/prd/SKILL.md",
+      ".agents/skills/ralph/SKILL.md",
+      ".agents/skills/ralph/scripts/repair_prd_json.py",
+      ".cursor/AGENTS-template.md",
+      ".cursor/commands/create-rules.md",
+      ".cursor/commands/plan-feature.md",
+      ".cursor/commands/prime.md",
+      ".cursor/skills/agent-browser-skill/SKILL.md",
+      ".cursor/skills/prd/SKILL.md",
+      ".cursor/skills/ralph/SKILL.md",
+      ".cursor/skills/ralph/scripts/repair_prd_json.py",
+      ".codex/skills/agent-browser-skill/SKILL.md",
+      ".codex/skills/prd/SKILL.md",
+      ".codex/skills/ralph/SKILL.md",
+      ".codex/skills/ralph/scripts/repair_prd_json.py"
+    ],
+    "rewriteRequired": [
+      "scripts/ralph/dashboard.py",
+      "scripts/ralph/prompts/AGENTS.md",
+      "scripts/ralph/prompts/CLAUDE.md"
+    ],
+    "rewriteConstraints": [
+      {
+        "path": "scripts/ralph/dashboard.py",
+        "requirements": [
+          "resolve-agent-center-from-explicit-target-configuration",
+          "no-personal-or-staging-absolute-path",
+          "fail-closed-when-agent-center-is-unconfigured"
+        ]
+      },
+      {
+        "path": "scripts/ralph/prompts/AGENTS.md",
+        "requirements": [
+          "reference-HARNESS_LIBRARY-relatively",
+          "no-personal-or-staging-absolute-path"
+        ]
+      },
+      {
+        "path": "scripts/ralph/prompts/CLAUDE.md",
+        "requirements": [
+          "reference-HARNESS_LIBRARY-relatively",
+          "no-personal-or-staging-absolute-path"
+        ]
+      }
+    ],
+    "generatedOnlyByConfigureAgentCenter": [
+      "scripts/ralph/prompts/HARNESS_LIBRARY.md"
+    ]
+  },
+  "deny": {
+    "segments": [
+      ".git",
+      "git-sessions",
+      "__pycache__",
+      ".omc",
+      ".omx"
+    ],
+    "basenames": [
+      ".last-branch",
+      "agent-jobs.json",
+      "async-review-deliveries.json",
+      "builder-result.json",
+      "chat-sessions.json",
+      "metadata.env",
+      "prd.json",
+      "progress.txt",
+      "rate-limit-state.json",
+      "ralph-control.json",
+      "review-aggregation.json",
+      "review-queue.json",
+      "review-queues.json",
+      "review-results.json",
+      "run-registry.json",
+      "story-state.json",
+      "validator-result.json"
+    ],
+    "suffixes": [
+      ".env",
+      ".log",
+      ".patch",
+      ".pid",
+      ".pyc",
+      ".sock"
+    ],
+    "nameContains": [
+      "checkpoint",
+      "session",
+      "status"
+    ],
+    "prefixes": [
+      "builder-result.",
+      "review-aggregation.",
+      "validator-result."
+    ]
+  },
+  "forbiddenArguments": [
+    "--overwrite",
+    "--overwrite-ralph",
+    "--force-template-refresh"
+  ]
+}

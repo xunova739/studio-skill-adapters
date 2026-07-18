@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "policyId": "studio-safe-runtime-v1",
+  "runtimeRoot": ".studio/runtime/provider-runs",
+  "stateAuthority": "provider-only",
+  "stateFormat": {
+    "snapshot": "schemas/provider-run-state.schema.json",
+    "event": "schemas/provider-event.schema.json",
+    "lease": "schemas/lease.schema.json",
+    "recovery": "schemas/recovery-envelope.schema.json",
+    "phaseGateReceipt": "schemas/phase-gate-receipt.schema.json"
+  },
+  "lifecycle": [
+    "create",
+    "status",
+    "heartbeat",
+    "pause",
+    "resume",
+    "stop",
+    "recover",
+    "complete"
+  ],
+  "heartbeat": {
+    "deterministic": true,
+    "modelInvocation": false,
+    "idempotentEventIds": true,
+    "leaseRequired": true
+  },
+  "processAdapter": {
+    "shell": false,
+    "executableHashRequired": true,
+    "containedWorkingDirectory": true,
+    "environmentMode": "empty",
+    "rawOutputRetention": false,
+    "productionAdapterConfigured": false,
+    "approvedProcessAdapters": []
+  },
+  "writes": {
+    "providerRunState": "project-scoped-runtime-only",
+    "product": false,
+    "git": false,
+    "global": false,
+    "database": false
+  },
+  "externalAgentExecution": "adapter-required",
+  "realRalphRunResume": "blocked"
+}

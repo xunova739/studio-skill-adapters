@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/studio-runner-verdict.schema.json",
+  "title": "New-context read-only Validator verdict",
+  "type": "object",
+  "required": [
+    "verdict",
+    "isolatedContext",
+    "productSourceReadOnly",
+    "committed",
+    "taskId",
+    "definitionHash",
+    "baseSha",
+    "productHash",
+    "diffHash",
+    "executorContextId",
+    "validatorContextId",
+    "trackedProductBeforeHash",
+    "trackedProductAfterHash",
+    "validatorInvocationHash",
+    "executionRole",
+    "databaseValidationEvidence",
+    "acceptance",
+    "reviewItems"
+  ],
+  "properties": {
+    "verdict": {
+      "type": "string",
+      "enum": ["PASS", "RETRY", "DEFERRED", "BLOCKED"]
+    },
+    "isolatedContext": { "type": "boolean", "const": true },
+    "productSourceReadOnly": { "type": "boolean", "const": true },
+    "committed": { "type": "boolean", "const": false },
+    "taskId": { "type": "string", "minLength": 1 },
+    "definitionHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "baseSha": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "productHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "diffHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "executorContextId": { "type": "string", "minLength": 1 },
+    "validatorContextId": { "type": "string", "minLength": 1 },
+    "trackedProductBeforeHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "trackedProductAfterHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "validatorInvocationHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "executionRole": {
+      "type": "string",
+      "enum": ["code-executor", "database-schema-executor"]
+    },
+    "databaseValidationEvidence": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "review-package.schema.json#/$defs/databaseValidationEvidence" }
+      ]
+    },
+    "acceptance": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["index", "status", "evidenceRefs"],
+        "properties": {
+          "index": { "type": "integer", "minimum": 0 },
+          "status": { "type": "string", "enum": ["pass", "fail", "skipped"] },
+          "evidenceRefs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "reviewItems": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["problem", "evidenceRefs", "fixDirection", "acceptanceCheck"],
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "high", "medium", "low"]
+          },
+          "file": { "type": ["string", "null"] },
+          "line": { "type": ["integer", "null"], "minimum": 1 },
+          "problem": { "type": "string", "minLength": 1 },
+          "evidenceRefs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "fixDirection": { "type": "string", "minLength": 1 },
+          "acceptanceCheck": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "deferredReason": { "type": ["string", "null"] },
+    "hardBlocker": { "type": "boolean" },
+    "blockingCategory": { "type": ["string", "null"] },
+    "blockingReason": { "type": ["string", "null"] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "executionRole": { "const": "code-executor" } }, "required": ["executionRole"] },
+      "then": { "properties": { "databaseValidationEvidence": { "type": "null" } } }
+    },
+    {
+      "if": { "properties": { "executionRole": { "const": "database-schema-executor" } }, "required": ["executionRole"] },
+      "then": { "properties": { "databaseValidationEvidence": { "$ref": "review-package.schema.json#/$defs/databaseValidationEvidence" } } }
+    },
+    {
+      "if": { "properties": { "verdict": { "const": "PASS" } } },
+      "then": {
+        "properties": {
+          "reviewItems": { "maxItems": 0 },
+          "hardBlocker": { "const": false }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "verdict": { "const": "RETRY" } } },
+      "then": { "properties": { "reviewItems": { "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "verdict": { "const": "BLOCKED" } } },
+      "then": {
+        "required": ["hardBlocker", "blockingCategory", "blockingReason"],
+        "properties": { "hardBlocker": { "const": true } }
+      }
+    }
+  ],
+  "additionalProperties": false
+}

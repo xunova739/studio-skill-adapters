@@ -1,0 +1,7 @@
+<!-- STUDIO-CLAUDE:BEGIN -->
+## Claude Code loading difference
+
+Claude Code reads `CLAUDE.md` as this project's platform entrypoint; it does not independently load `AGENTS.md`. The standalone import directive at the top of the file, outside this marker, is expanded when Claude Code starts, so the same general project rules reach every underlying model, including GLM-5.2. This is context inclusion, not model routing or model hardcoding.
+
+Project Hook adapters are opt-in, read their event envelope from stdin JSON, and may only tighten permissions. Do not install user-global Hooks from a normal Studio invocation.
+<!-- STUDIO-CLAUDE:END -->

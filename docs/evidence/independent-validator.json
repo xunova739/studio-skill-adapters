@@ -1,0 +1,46 @@
+{
+  "acceptance": [
+    {
+      "evidenceRefs": [
+        "check-2"
+      ],
+      "index": 0,
+      "status": "pass"
+    },
+    {
+      "evidenceRefs": [
+        "check-0",
+        "check-3",
+        "check-4",
+        "check-5"
+      ],
+      "index": 1,
+      "status": "pass"
+    },
+    {
+      "evidenceRefs": [
+        "check-1",
+        "check-3"
+      ],
+      "index": 2,
+      "status": "pass"
+    }
+  ],
+  "baseSha": "560f5f9a2bec38a4a9f1a6197750516225985817",
+  "committed": false,
+  "databaseValidationEvidence": null,
+  "definitionHash": "b7f540a8d20b38c4df245347a8cb577fa714fb7137814cd549a5ff7f33e0cabd",
+  "diffHash": "4c2b003fbff413244ae070eb050e3f086f463498d25871bfa532eef49e372eb1",
+  "executionRole": "code-executor",
+  "executorContextId": "019f5572-8db5-7a91-b9f0-db4ce084ce01",
+  "isolatedContext": true,
+  "productHash": "04c3dadc1318378204b3b52e0a7ef386a30e82fd4b7a174f0fa1a2545c1ccc2d",
+  "productSourceReadOnly": true,
+  "reviewItems": [],
+  "taskId": "RF-005",
+  "trackedProductAfterHash": "04c3dadc1318378204b3b52e0a7ef386a30e82fd4b7a174f0fa1a2545c1ccc2d",
+  "trackedProductBeforeHash": "04c3dadc1318378204b3b52e0a7ef386a30e82fd4b7a174f0fa1a2545c1ccc2d",
+  "validatorContextId": "019f5673-3fef-7d82-8ba1-e4c8389c3c43",
+  "validatorInvocationHash": "355d3aa60fb669ed677451f0851536dc53f11c5c6e9a617dcc82493596f5fa45",
+  "verdict": "PASS"
+}

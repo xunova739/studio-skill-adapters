@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/autonomous-studio/database-migration/database-validation-evidence.schema.json",
+  "title": "Closed Database Schema Validation Evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "evidenceType",
+    "taskBinding",
+    "manifestBinding",
+    "approvalBinding",
+    "providerAuthorization",
+    "applyBinding",
+    "verificationBinding",
+    "operationEvidence",
+    "capabilityReport",
+    "state",
+    "evidenceHash"
+  ],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "evidenceType": {"const": "database-schema-verification"},
+    "taskBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taskId",
+        "definitionHash",
+        "executionRole",
+        "databaseMode",
+        "databaseCapabilities",
+        "databaseScopes",
+        "requiresApproval"
+      ],
+      "properties": {
+        "taskId": {"$ref": "#/$defs/opaqueId"},
+        "definitionHash": {"$ref": "#/$defs/hash"},
+        "executionRole": {"const": "database-schema-executor"},
+        "databaseMode": {"const": "migration-provider"},
+        "databaseCapabilities": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/capability"}
+        },
+        "databaseScopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/scope"}
+        },
+        "requiresApproval": {"const": true}
+      }
+    },
+    "manifestBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifestId",
+        "manifestHash",
+        "scopeHash",
+        "idempotencyKey",
+        "connectionRef"
+      ],
+      "properties": {
+        "manifestId": {"$ref": "#/$defs/opaqueId"},
+        "manifestHash": {"$ref": "#/$defs/hash"},
+        "scopeHash": {"$ref": "#/$defs/hash"},
+        "idempotencyKey": {"$ref": "#/$defs/hash"},
+        "connectionRef": {"$ref": "#/$defs/opaqueId"}
+      }
+    },
+    "approvalBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approvalId",
+        "approvalHash",
+        "manifestHash",
+        "scopeHash",
+        "capabilities",
+        "connectionRef"
+      ],
+      "properties": {
+        "approvalId": {"$ref": "#/$defs/opaqueId"},
+        "approvalHash": {"$ref": "#/$defs/hash"},
+        "manifestHash": {"$ref": "#/$defs/hash"},
+        "scopeHash": {"$ref": "#/$defs/hash"},
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/capability"}
+        },
+        "connectionRef": {"$ref": "#/$defs/opaqueId"}
+      }
+    },
+    "providerAuthorization": {"$ref": "#/$defs/providerAuthorization"},
+    "applyBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "providerId",
+        "manifestHash",
+        "approvalId",
+        "receiptHash",
+        "idempotencyKey",
+        "connectionRef",
+        "rolledBack"
+      ],
+      "properties": {
+        "providerId": {"const": "database-migration-provider"},
+        "manifestHash": {"$ref": "#/$defs/hash"},
+        "approvalId": {"$ref": "#/$defs/opaqueId"},
+        "receiptHash": {"$ref": "#/$defs/hash"},
+        "idempotencyKey": {"$ref": "#/$defs/hash"},
+        "connectionRef": {"$ref": "#/$defs/opaqueId"},
+        "rolledBack": {"const": false}
+      }
+    },
+    "verificationBinding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifestHash", "applyReceiptHash", "receiptHash"],
+      "properties": {
+        "manifestHash": {"$ref": "#/$defs/hash"},
+        "applyReceiptHash": {"$ref": "#/$defs/hash"},
+        "receiptHash": {"$ref": "#/$defs/hash"}
+      }
+    },
+    "operationEvidence": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/operationEvidence"}
+    },
+    "capabilityReport": {"$ref": "#/$defs/capabilityReport"},
+    "state": {"const": "schema_verified"},
+    "evidenceHash": {"$ref": "#/$defs/hash"}
+  },
+  "$defs": {
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "opaqueId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+    },
+    "capability": {
+      "enum": [
+        "tables",
+        "fields",
+        "indexes",
+        "constraints",
+        "rls",
+        "rpc",
+        "triggers",
+        "views",
+        "storagePolicies"
+      ]
+    },
+    "providerAuthorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "providerId",
+        "providerConfigurationHash",
+        "approvalId",
+        "approvalHash",
+        "manifestHash",
+        "connectionRef",
+        "credentialAccess",
+        "arbitrarySql",
+        "authorized",
+        "authorizationHash"
+      ],
+      "properties": {
+        "providerId": {"const": "database-migration-provider"},
+        "providerConfigurationHash": {"$ref": "#/$defs/hash"},
+        "approvalId": {"$ref": "#/$defs/opaqueId"},
+        "approvalHash": {"$ref": "#/$defs/hash"},
+        "manifestHash": {"$ref": "#/$defs/hash"},
+        "connectionRef": {"$ref": "#/$defs/opaqueId"},
+        "credentialAccess": {"const": "provider-only"},
+        "arbitrarySql": {"const": false},
+        "authorized": {"const": true},
+        "authorizationHash": {"$ref": "#/$defs/hash"}
+      }
+    },
+    "operationEvidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operationId",
+        "capability",
+        "applyStatus",
+        "applyEvidenceHash",
+        "verificationStatus",
+        "verificationEvidenceHash"
+      ],
+      "properties": {
+        "operationId": {"$ref": "#/$defs/opaqueId"},
+        "capability": {"$ref": "#/$defs/capability"},
+        "applyStatus": {"enum": ["applied", "unchanged"]},
+        "applyEvidenceHash": {"$ref": "#/$defs/hash"},
+        "verificationStatus": {"const": "verified"},
+        "verificationEvidenceHash": {"$ref": "#/$defs/hash"}
+      }
+    },
+    "capabilityItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "permission",
+        "status",
+        "operationIds",
+        "appliedOperationIds",
+        "verifiedOperationIds",
+        "applied",
+        "verified",
+        "partial"
+      ],
+      "properties": {
+        "permission": {"enum": ["approval-required", "denied"]},
+        "status": {"enum": ["denied", "not_requested", "verified"]},
+        "operationIds": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/opaqueId"}},
+        "appliedOperationIds": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/opaqueId"}},
+        "verifiedOperationIds": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/opaqueId"}},
+        "applied": {"type": "boolean"},
+        "verified": {"type": "boolean"},
+        "partial": {"const": false}
+      }
+    },
+    "capabilityReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tables",
+        "fields",
+        "indexes",
+        "constraints",
+        "rls",
+        "rpc",
+        "triggers",
+        "views",
+        "storagePolicies"
+      ],
+      "properties": {
+        "tables": {"$ref": "#/$defs/capabilityItem"},
+        "fields": {"$ref": "#/$defs/capabilityItem"},
+        "indexes": {"$ref": "#/$defs/capabilityItem"},
+        "constraints": {"$ref": "#/$defs/capabilityItem"},
+        "rls": {"$ref": "#/$defs/capabilityItem"},
+        "rpc": {"$ref": "#/$defs/capabilityItem"},
+        "triggers": {"$ref": "#/$defs/capabilityItem"},
+        "views": {"$ref": "#/$defs/capabilityItem"},
+        "storagePolicies": {"$ref": "#/$defs/capabilityItem"}
+      }
+    }
+  }
+}

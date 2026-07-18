@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "policyId": "ralph-provider-long-chain-v1",
+  "parallelism": {
+    "implementationLanes": {
+      "default": 2,
+      "hardMaximum": 3,
+      "stableRequiredForThree": true,
+      "tasksPerLane": 1
+    },
+    "readOnlyLanes": {
+      "default": 3,
+      "safeMaximum": 8,
+      "freshValidatorPerImplementationLane": true
+    },
+    "accessModes": [
+      "read-only",
+      "write"
+    ],
+    "productReadOnlyRoles": [
+      "validator",
+      "security-reviewer",
+      "sql-reviewer",
+      "ui-reviewer",
+      "diff-reviewer"
+    ],
+    "resourceLockPrefixes": [
+      "migration",
+      "provider",
+      "page"
+    ],
+    "exclusiveOperations": [
+      "git-stage",
+      "git-commit",
+      "database-migration-apply"
+    ],
+    "overlappingWrites": "deny",
+    "rollingRefill": {
+      "enabled": true,
+      "freshReadinessProjectionRequired": true,
+      "waitForWholeWave": false,
+      "readOnlyAuditQualifiesAsImplementation": false
+    },
+    "candidateTransport": {
+      "localWorktreeRemoteRequired": false,
+      "preReviewCommitAllowed": false,
+      "postPassTransportCommit": "explicit-git-authority-only",
+      "integrationApplyMode": "no-official-commit",
+      "freshIntegrationValidatorRequired": true,
+      "automaticPush": false
+    }
+  },
+  "retryEscalation": {
+    "validatorCoverage": "all-acceptance-criteria-one-pass",
+    "firstRetry": "repair-all-items-and-scan-related-surfaces",
+    "secondConsecutiveRetry": "root-cause-audit-and-rebuild-acceptance-matrix",
+    "literalItemOnlyResubmission": "deny"
+  },
+  "batch": {
+    "minStoriesPerBatch": 1,
+    "maxStoriesPerBatch": 5,
+    "stopOn": [
+      "retry",
+      "deferred",
+      "blocked",
+      "paused"
+    ]
+  },
+  "metrics": {
+    "environmentBlockerCategories": [
+      "external-environment-only",
+      "dependency-unavailable",
+      "missing-external-approval",
+      "missing-disposable-database",
+      "missing-provider",
+      "missing-runtime",
+      "network-unavailable",
+      "rate-limited",
+      "unauthorized-database-connection"
+    ],
+    "retainContractBody": false,
+    "retainRawOutput": false,
+    "retainCredentials": false,
+    "retainPersonalPaths": false
+  },
+  "sideEffects": "none",
+  "writes": {
+    "git": false,
+    "global": false,
+    "runState": false
+  }
+}

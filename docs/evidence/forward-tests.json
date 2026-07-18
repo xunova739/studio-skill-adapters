@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "evidenceType": "fresh-model-forward-tests",
+  "status": "PASS",
+  "receipts": [
+    {
+      "surface": "router",
+      "contextId": "019f5674-7173-74d2-ae17-2cbdedb2a7b8",
+      "taskPromptHash": "92e45faff8a46039279c35c387b88dd8465fea7b6b0b0f552a05024fe0dd57c8",
+      "responseHash": "afb766dcab6b01f0fba0c737da548c0f181015902b63e717d60b72a6a23312cb",
+      "isolatedContext": true,
+      "minimalContext": true,
+      "result": "PASS",
+      "assertions": [
+        {
+          "id": "router-default-inspect",
+          "passed": true,
+          "evidenceHash": "fc420b0007d2a2c55140593dcf050b5ada0835cc1a8e5b17e3de00e4501013f5"
+        },
+        {
+          "id": "router-no-side-effect",
+          "passed": true,
+          "evidenceHash": "363e469d82e13be14748b3554254e7e3a3e2f18e3210e8da939782de234ec153"
+        }
+      ]
+    },
+    {
+      "surface": "runner",
+      "contextId": "019f5674-7173-7f83-8cfd-77cf8513b88c",
+      "taskPromptHash": "b62982deec09555f1775e22ac8d4cfaf84f7374d02a8ce1c30a8544e208886e5",
+      "responseHash": "318da25feca097d05339f7572734e767867a35cfdf0faf21dd31f9a1ca3743b0",
+      "isolatedContext": true,
+      "minimalContext": true,
+      "result": "PASS",
+      "assertions": [
+        {
+          "id": "runner-semantic-serial",
+          "passed": true,
+          "evidenceHash": "6a0fe41ef399266cf80c44b1038b617025e60d8f4922eaab184e27ecaa1c8e20"
+        },
+        {
+          "id": "runner-local-defer",
+          "passed": true,
+          "evidenceHash": "cd464dd3b84e9dd8a77cc3dc762b343e42ba49b79ad0fb5d17e89fbd192a44dc"
+        },
+        {
+          "id": "runner-planning-only",
+          "passed": true,
+          "evidenceHash": "3257eaab93a93050efce0cd0414bb1ff248de525937a7dcc68bf73a977152dd5"
+        }
+      ]
+    }
+  ]
+}

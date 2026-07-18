@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/autonomous-studio/database-migration/apply-receipt.schema.json",
+  "title": "Database Migration Provider Apply Receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "providerId",
+    "manifestHash",
+    "approvalId",
+    "idempotencyKey",
+    "connectionRef",
+    "operationResults",
+    "capabilityReport",
+    "rolledBack",
+    "appliedAt",
+    "providerReceiptHash"
+  ],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "providerId": {"const": "database-migration-provider"},
+    "manifestHash": {"$ref": "#/$defs/hash"},
+    "approvalId": {"$ref": "#/$defs/opaqueId"},
+    "idempotencyKey": {"$ref": "#/$defs/hash"},
+    "connectionRef": {"$ref": "#/$defs/opaqueId"},
+    "operationResults": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/operationResult"}
+    },
+    "capabilityReport": {"$ref": "#/$defs/capabilityReport"},
+    "rolledBack": {"type": "boolean"},
+    "appliedAt": {"type": "string", "format": "date-time"},
+    "providerReceiptHash": {"$ref": "#/$defs/hash"}
+  },
+  "$defs": {
+    "hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "opaqueId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+    },
+    "operationResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["operationId", "status", "evidenceHash"],
+      "properties": {
+        "operationId": {"$ref": "#/$defs/opaqueId"},
+        "status": {
+          "enum": ["applied", "unchanged", "failed", "partial", "rolled_back"]
+        },
+        "evidenceHash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "capabilityItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "permission",
+        "status",
+        "operationIds",
+        "appliedOperationIds",
+        "verifiedOperationIds",
+        "applied",
+        "verified",
+        "partial"
+      ],
+      "properties": {
+        "permission": {"enum": ["approval-required", "denied"]},
+        "status": {
+          "enum": [
+            "denied",
+            "not_requested",
+            "awaiting_approval",
+            "partial",
+            "applied",
+            "verified"
+          ]
+        },
+        "operationIds": {"type": "array", "items": {"$ref": "#/$defs/opaqueId"}},
+        "appliedOperationIds": {"type": "array", "items": {"$ref": "#/$defs/opaqueId"}},
+        "verifiedOperationIds": {"type": "array", "items": {"$ref": "#/$defs/opaqueId"}},
+        "applied": {"type": "boolean"},
+        "verified": {"type": "boolean"},
+        "partial": {"type": "boolean"}
+      }
+    },
+    "capabilityReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tables",
+        "fields",
+        "indexes",
+        "constraints",
+        "rls",
+        "rpc",
+        "triggers",
+        "views",
+        "storagePolicies"
+      ],
+      "properties": {
+        "tables": {"$ref": "#/$defs/capabilityItem"},
+        "fields": {"$ref": "#/$defs/capabilityItem"},
+        "indexes": {"$ref": "#/$defs/capabilityItem"},
+        "constraints": {"$ref": "#/$defs/capabilityItem"},
+        "rls": {"$ref": "#/$defs/capabilityItem"},
+        "rpc": {"$ref": "#/$defs/capabilityItem"},
+        "triggers": {"$ref": "#/$defs/capabilityItem"},
+        "views": {"$ref": "#/$defs/capabilityItem"},
+        "storagePolicies": {"$ref": "#/$defs/capabilityItem"}
+      }
+    }
+  }
+}

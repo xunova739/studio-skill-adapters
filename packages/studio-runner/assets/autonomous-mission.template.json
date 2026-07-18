@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "explicitAuthorization": true,
+  "mode": "full",
+  "provider": "studio-safe-runtime",
+  "controlMode": "autonomous",
+  "artifactMapHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "contractHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "engineHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "productHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "taskIds": ["TASK-001"],
+  "taskDefinitionHashes": { "TASK-001": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff" },
+  "expectedGitHead": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "executionRole": "code-executor",
+  "databaseMode": "none",
+  "databaseCapabilities": {
+    "tables": "denied",
+    "fields": "denied",
+    "indexes": "denied",
+    "constraints": "denied",
+    "rls": "denied",
+    "rpc": "denied",
+    "triggers": "denied",
+    "views": "denied",
+    "storagePolicies": "denied"
+  },
+  "databaseScopes": [],
+  "requiresApproval": false,
+  "executionPolicy": {
+    "maxStoriesPerBatch": 5,
+    "stopOn": ["retry", "deferred", "blocked", "paused"],
+    "checks": {
+      "story": "focused",
+      "batch": ["typecheck", "build", "domain-tests"],
+      "phase": ["full-tests", "security-review"]
+    },
+    "contractCache": { "keyBy": ["artifactMapHash", "contractHash"] },
+    "parallelism": {
+      "maxImplementationLanes": 2,
+      "maxReadOnlyLanes": 3,
+      "overlappingWrites": "deny"
+    },
+    "evidenceReuse": {
+      "requireSameDefinitionHash": true,
+      "requireSameAcceptanceHash": true,
+      "requireAncestorCommit": true,
+      "requireUnchangedScopeHash": true,
+      "requireReplayableChecks": true
+    },
+    "environmentPolicy": {
+      "missingDisposableDatabase": "deferAffectedTasks"
+    }
+  },
+  "limits": {
+    "maxRounds": 5,
+    "maxSeconds": 1800,
+    "maxCostUsd": 5.0,
+    "allowedPaths": ["src/", "tests/"],
+    "network": "deny",
+    "externalWrites": "deny"
+  },
+  "autonomyPolicy": {
+    "schemaVersion": 1,
+    "mainSeatPromptHash": "0236b76ff43f5a884bbd7f851e63115ccb36448842d663ce3f7fc72df927e9ca",
+    "providerRuntimeVersion": "studio-safe-runtime-v1",
+    "decisionAuthority": {
+      "autoActions": [
+        "request_clarification",
+        "select_task",
+        "propose_wave",
+        "retry_current",
+        "defer_affected",
+        "escalate_approval",
+        "finalize_phase"
+      ],
+      "notifyActions": ["pause_run", "stop_run"],
+      "approvalRequiredActions": ["request_planning_revision", "request_research"],
+      "forbiddenCapabilities": [
+        "approve_database",
+        "edit_product",
+        "expand_mission",
+        "install_global",
+        "merge_git",
+        "read_credentials",
+        "validate_own_work",
+        "weaken_checks"
+      ]
+    },
+    "heartbeatPolicy": {
+      "intervalSeconds": 30,
+      "leaseSeconds": 120,
+      "idleTickSeconds": 300,
+      "maxIdleTicks": 3
+    },
+    "maxConsecutiveRetries": 3,
+    "notificationPolicy": "on-change",
+    "skillRouting": {
+      "governance": "skill-governance-router",
+      "creator": "skill-creator",
+      "refinement": "luban",
+      "installer": "skill-installer",
+      "installation": "explicit-only"
+    }
+  }
+}

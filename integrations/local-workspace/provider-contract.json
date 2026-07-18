@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 2,
+  "providerId": "local-workspace",
+  "configurationSupported": true,
+  "execution": "delegated-explicit-only",
+  "communication": {
+    "provider": "lark-cli",
+    "authentication": "split-user-oauth-and-bot-app-session",
+    "credentialStorage": "forbidden",
+    "routes": {
+      "documents": "lark-doc",
+      "base": "lark-base",
+      "sheets": "lark-sheets",
+      "drive": "lark-drive",
+      "messages": "lark-im"
+    },
+    "routeIdentities": {
+      "documents": "user",
+      "base": "user",
+      "sheets": "user",
+      "drive": "user",
+      "messages": "bot"
+    },
+    "messagePolicy": "capability-evidence-plus-explicit-send-authorization"
+  },
+  "sourceControl": {
+    "provider": "github",
+    "repository": "xunova739/studio-skill-adapters",
+    "remoteUrl": "https://github.com/xunova739/studio-skill-adapters.git",
+    "publishPolicy": "explicit-demand-branch-draft-pr",
+    "autoPush": false,
+    "forcePush": false
+  },
+  "productionAgentAdapter": "unconfigured",
+  "databaseConnection": "unconfigured",
+  "worktreeExecution": "unconfigured",
+  "mergeQueueExecution": "unconfigured"
+}
