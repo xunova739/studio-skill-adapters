@@ -141,7 +141,7 @@ After Builder focused checks, read
 [references/complexity-closure.md](references/complexity-closure.md) before the
 fresh Validator. After acceptance closes, read
 [references/security-closure.md](references/security-closure.md). Complexity,
-correctness, and security are independent gates and cannot stand in for one another.
+correctness, and security are independent gates and cannot stand in for one another. Before reporting a candidate, retry, or final result, read [the business-readable handoff](references/business-readable-delivery.md).
 
 ## Manual and autonomous control
 

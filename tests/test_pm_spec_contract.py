@@ -50,12 +50,14 @@ class PmSpecContractTests(unittest.TestCase):
             )
         )
         self.assertEqual(evals["skill_name"], "pm-spec")
-        self.assertEqual(len(evals["evals"]), 4)
+        self.assertEqual(len(evals["evals"]), 6)
         prompts = "\n".join(item["prompt"] for item in evals["evals"])
         self.assertIn("文件或链接", prompts)
         self.assertIn("审批组件", prompts)
         self.assertIn("还没想清楚", prompts)
         self.assertIn("选中段落批注", prompts)
+        self.assertIn("日期格式显示错了", prompts)
+        self.assertIn("不要写一份很长的 PRD", prompts)
 
     def test_optional_handoffs_do_not_replace_product_contract(self) -> None:
         self.assertIn("`agents-map`", self.skill)
@@ -76,6 +78,26 @@ class PmSpecContractTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("planning/prd/archive/Vx/Vx.y/", review)
         self.assertIn("不会被浏览器自动唤醒", review)
+
+    def test_change_depth_and_business_readability_are_explicit(self) -> None:
+        for required in (
+            "Studio Lite",
+            "Mini Spec",
+            "不得用裸路径",
+            "业务模块",
+        ):
+            self.assertIn(required, self.skill)
+        reference = (
+            REPO_ROOT
+            / "packages/pm-spec/references/change-depth-and-business-review.md"
+        ).read_text(encoding="utf-8")
+        for required in (
+            "轻量 Bug",
+            "边界 Bug / Mini Spec",
+            "路径不得裸列",
+            "修改前发生什么 / 修改后发生什么",
+        ):
+            self.assertIn(required, reference)
 
 
 if __name__ == "__main__":

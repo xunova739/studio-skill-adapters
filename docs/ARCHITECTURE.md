@@ -36,6 +36,8 @@ flowchart LR
 
 Router 选择动作，Runner 在每条 lane 只编排一个 Task，执行角色只能领取与自身权限一致的 Task，Provider 独占单次 run 状态，Validator 给出绑定证据。Code Executor、Database Schema Executor 与 Validator 彼此分离；Database Migration Provider 是唯一允许接触外部环境授权数据库连接的执行面。本地实现不连接真实外部数据库，也不读取凭证。个人文档/协作和代码托管通过独立 Local Workspace Provider 路由，不进入 Router。
 
+Router 在实施前还执行变更深度分流：业务边界不变、同一模块 1-3 个文件的明确 Bug 走 Lite；触及权限、状态、数据事实或上下游的 Bug 走 Standard + Mini Spec；新增或改变产品口径才交给完整 PM Spec。追踪到更大影响面时必须升级，不能用少写文件的方式伪装成 Lite。
+
 ## 组件边界
 
 | 组件 | 负责 | 明确不负责 |
@@ -50,6 +52,7 @@ Router 选择动作，Runner 在每条 lane 只编排一个 Task，执行角色�
 | Studio Safe Runtime Provider | run-id、CAS snapshot、append-only event、lease/heartbeat、预算/retry/recovery、hash-bound process receipt | 产品/Git/数据库/全局写入；未配置 Adapter 时不启动真实 Agent |
 | Runner execution policy | Run Contract Bundle、Story/Batch/Phase check plan、严格 evidence inheritance、局部环境 defer | 合同正文副本、真实调度或运行状态 |
 | Ralph integration | 版本发现、control/full staging、精确 manifest、冲突/路径/能力门 | 复制或改写上游执行引擎、默认启用危险 run |
+| Ponytail Plugin | 独立全局提供最小实现、当前 diff 过度设计 review 和阶段性全库 audit | 正确性、安全、产品决策，或从 Studio run 内自行安装/升级 |
 | Provider execution policy | 只读 lane、写入 scope/资源锁、受控 Batch、脱敏瓶颈指标 | 放开 blocked run、执行 Git/DB 或保存合同/原始输出 |
 | Database Schema Executor | 编写声明式 migration manifest、限定能力/范围、声明回滚策略 | 修改产品代码、执行 SQL、连接数据库、读取凭证、审批自己的变更 |
 | Database Migration Provider | 校验环境所有者批准绑定后按 manifest apply，逐 operation/capability 返回脱敏证据 | 接受任意 SQL、DML/Drop、范围外 DDL、暴露凭证、把部分应用报成完成 |
@@ -82,6 +85,8 @@ Router 选择动作，Runner 在每条 lane 只编排一个 Task，执行角色�
 | 性能指标 | Provider metric sample/aggregate（ID/hash/数字/分类） | 原始输出、合同正文、凭证、个人路径 |
 | review 闭环 | Provider review queue/results | PRD 或 reality ledger |
 | 实际实现 | Git base/Story commit/product hash | Markdown 自报完成 |
+
+业务审核与技术证据保留同一份事实，但使用两层表达：先说用户、角色、流程、数据、异常和验收，再给路径/hash/check。每个技术路径后必须附业务模块和本次作用说明，不创建另一份业务结论。
 
 ## Action 模型
 

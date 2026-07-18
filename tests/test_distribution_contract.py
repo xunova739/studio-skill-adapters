@@ -86,6 +86,28 @@ class DistributionContractTests(unittest.TestCase):
         ):
             self.assertIn(required, complexity)
 
+        triage = (
+            REPO_ROOT / "packages/autonomous-studio/references/change-triage.md"
+        ).read_text(encoding="utf-8")
+        for required in (
+            "Lite bug fix",
+            "Boundary bug / Mini Spec",
+            "Full PM Spec",
+            "Dynamic escalation",
+        ):
+            self.assertIn(required, triage)
+
+        business_delivery = (
+            REPO_ROOT
+            / "packages/studio-runner/references/business-readable-delivery.md"
+        ).read_text(encoding="utf-8")
+        for required in (
+            "Never present a bare path",
+            "plain-language business label",
+            "before -> after -> business effect",
+        ):
+            self.assertIn(required, business_delivery)
+
         review_freeze = (
             REPO_ROOT
             / "packages/studio-runner/references/review-freeze-parallelism.md"

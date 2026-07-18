@@ -8,11 +8,12 @@ Unknown, compound, or conflicting action names fail closed.
 Before action selection, `select_workflow_weight` chooses the lightest contract
 from explicit task-shape facts:
 
-- Lite: one-file bug or small direct change with existing authority, exactly
-  one scoped file, and no contract change, high risk, database change,
-  research question, or continuous run.
-- Standard: new requirement, contract change, missing authority, multi-file
-  bounded work, or any shape not proven safe for Lite.
+- Lite: an authoritative small bug/direct change in one business module and 1-3
+  scoped files, with `businessBoundaryChange=false`, and no contract change,
+  high risk, database change, research question, or continuous run.
+- Standard: a boundary bug requiring a Mini Spec, new requirement, contract
+  change, missing authority, cross-module work, or any shape not proven safe
+  for Lite.
 - Full: explicit continuous run, database Schema change, high-risk work, or an
   approved research-question ID. Researcher is present only for the last case.
 
@@ -23,6 +24,11 @@ Runner/Provider, never in the Router.
 Every non-inspection action requires `explicit: true`. Validation authorizes a
 handoff; it does not execute the action and does not grant the downstream owner
 more permissions than its own contract allows.
+
+Before classifying, read `change-triage.md`. File count cannot make a permission,
+state, data-semantic, RPC, notification, file-lifecycle, or external-system
+change Lite. If tracing reveals one of those facts after selection, stop and
+reclassify before editing.
 
 ## Permissions and prerequisites
 

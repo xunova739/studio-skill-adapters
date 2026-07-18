@@ -32,6 +32,8 @@ evals/evals.json 不是静态说明。run_evals.py 执行当前清单中的 trig
 
 PRD Review Provider 的聚焦测试覆盖：版本单调且不可覆盖、上一版精确归档、批注 revision 冲突、document hash 绑定、历史/diff API、完成事件、非 loopback token 门、以及浏览器三栏布局。还必须做一次真实浏览器验收：选中正文、保存批注、刷新不丢、更新状态、查看历史/差异、完成评审后禁止继续写入。HTML 只是只读投影，任何浏览器验收都不得以直接改 Markdown 作为成功标准。
 
+变更分流必须有正反例：同一业务模块、无边界变化的 1-3 文件 Bug 选 Lite；即使只改一个文件，只要改权限、状态、数据语义或上下游也必须选 Standard/Mini Spec。测试还要证明缺少 `businessBoundaryChange` 或 `singleBusinessModule` 时不能猜测为 Lite。
+
 覆盖：
 
 - Router/Runner 正负触发与冲突边界。

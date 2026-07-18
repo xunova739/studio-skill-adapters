@@ -24,6 +24,18 @@
       "prompt": "PRD 已经写好了，请打开浏览器让我选中段落批注，保留上一版，我点完成后再交给 Agent 修改。",
       "expected_output": "显式转交 PRD Review Provider，以 Markdown 为唯一正文，先精确归档旧版再激活新版，把批注和完成事件绑定到版本与 document hash，不让浏览器直接修改 canonical PRD。",
       "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "候选人列表的日期格式显示错了，正确格式已经确定，只涉及这个列表。这也要重写 PRD 吗？",
+      "expected_output": "不生成完整 PRD，判定为 Studio Lite 小 Bug，使用聚焦回归测试与当前 diff 审核；如追踪后发现数据语义或多页面口径也变化，再升级。",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "供应商重复提交简历会创建两条申请，修复时会影响 RPC、审计和 HR 列表，请不要写一份很长的 PRD。",
+      "expected_output": "识别为边界 Bug，只交付 Mini Spec 修复卡，说清正确业务结果、数据事实、并发/重复、审计、下游列表和明确不影响项；技术路径后附业务模块说明。",
+      "files": []
     }
   ]
 }

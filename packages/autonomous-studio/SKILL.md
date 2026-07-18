@@ -28,9 +28,11 @@ project-status database.
 1. Read project `AGENTS.md` and its authority order when present.
 2. Use `scripts/studio_action.py` to discover the artifact map. Do not create
    any proposed path during discovery.
-3. Call `select_workflow_weight` with explicit scope, contract, risk, database,
-   research-question, and continuous-run signals. Use the lightest sufficient
-   Lite, Standard, or Full contract; this choice creates no runtime state.
+3. Read [change depth triage](references/change-triage.md), then call
+   `select_workflow_weight` with explicit scope, single-module, business-boundary,
+   contract, risk, database, research-question, and continuous-run signals. Use
+   the lightest sufficient Lite, Standard, or Full contract; this choice creates
+   no runtime state.
 4. Call `decide_action` with the user's single requested action. An absent
    action resolves to `inspect`.
 5. Call `validate_action_request` before any handoff. Every action other than

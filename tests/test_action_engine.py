@@ -203,6 +203,8 @@ class ActionEngineTests(unittest.TestCase):
                     "highRisk": False,
                     "explicitContinuousRun": False,
                     "databaseSchemaChange": False,
+                    "businessBoundaryChange": False,
+                    "singleBusinessModule": True,
                     "researchQuestionIds": [],
                 },
                 "lite",
@@ -216,6 +218,8 @@ class ActionEngineTests(unittest.TestCase):
                     "highRisk": False,
                     "explicitContinuousRun": False,
                     "databaseSchemaChange": False,
+                    "businessBoundaryChange": False,
+                    "singleBusinessModule": True,
                     "researchQuestionIds": [],
                 },
                 "lite",
@@ -229,6 +233,8 @@ class ActionEngineTests(unittest.TestCase):
                     "highRisk": False,
                     "explicitContinuousRun": False,
                     "databaseSchemaChange": False,
+                    "businessBoundaryChange": True,
+                    "singleBusinessModule": False,
                     "researchQuestionIds": [],
                 },
                 "standard",
@@ -242,6 +248,8 @@ class ActionEngineTests(unittest.TestCase):
                     "highRisk": False,
                     "explicitContinuousRun": False,
                     "databaseSchemaChange": False,
+                    "businessBoundaryChange": False,
+                    "singleBusinessModule": False,
                     "researchQuestionIds": [],
                 },
                 "standard",
@@ -255,6 +263,8 @@ class ActionEngineTests(unittest.TestCase):
                     "highRisk": False,
                     "explicitContinuousRun": True,
                     "databaseSchemaChange": False,
+                    "businessBoundaryChange": True,
+                    "singleBusinessModule": False,
                     "researchQuestionIds": [],
                 },
                 "full",
@@ -268,9 +278,41 @@ class ActionEngineTests(unittest.TestCase):
                     "highRisk": True,
                     "explicitContinuousRun": False,
                     "databaseSchemaChange": True,
+                    "businessBoundaryChange": True,
+                    "singleBusinessModule": True,
                     "researchQuestionIds": [],
                 },
                 "full",
+            ),
+            (
+                {
+                    "changeKind": "small-direct-change",
+                    "scopeFileCount": 3,
+                    "hasAuthoritativeContract": True,
+                    "contractChange": False,
+                    "highRisk": False,
+                    "explicitContinuousRun": False,
+                    "databaseSchemaChange": False,
+                    "businessBoundaryChange": False,
+                    "singleBusinessModule": True,
+                    "researchQuestionIds": [],
+                },
+                "lite",
+            ),
+            (
+                {
+                    "changeKind": "single-file-bug",
+                    "scopeFileCount": 1,
+                    "hasAuthoritativeContract": True,
+                    "contractChange": False,
+                    "highRisk": False,
+                    "explicitContinuousRun": False,
+                    "databaseSchemaChange": False,
+                    "businessBoundaryChange": True,
+                    "singleBusinessModule": True,
+                    "researchQuestionIds": [],
+                },
+                "standard",
             ),
         )
         for context, expected in cases:
@@ -278,6 +320,13 @@ class ActionEngineTests(unittest.TestCase):
                 self.assertEqual(
                     self.module.select_workflow_weight(context), expected
                 )
+
+        missing_boundary = dict(cases[0][0])
+        del missing_boundary["businessBoundaryChange"]
+        with self.assertRaisesRegex(
+            self.module.ContractError, "businessBoundaryChange"
+        ):
+            self.module.select_workflow_weight(missing_boundary)
 
 
 if __name__ == "__main__":

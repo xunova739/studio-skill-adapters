@@ -515,6 +515,8 @@ def select_workflow_weight(context: Mapping[str, Any]) -> str:
         "highRisk",
         "explicitContinuousRun",
         "databaseSchemaChange",
+        "businessBoundaryChange",
+        "singleBusinessModule",
     )
     for field in boolean_fields:
         if not isinstance(context.get(field), bool):
@@ -537,7 +539,9 @@ def select_workflow_weight(context: Mapping[str, Any]) -> str:
     if (
         context["contractChange"]
         or not context["hasAuthoritativeContract"]
-        or scope_count != 1
+        or context["businessBoundaryChange"]
+        or not context["singleBusinessModule"]
+        or not 1 <= scope_count <= 3
     ):
         return "standard"
     if change_kind in {"single-file-bug", "small-direct-change"}:

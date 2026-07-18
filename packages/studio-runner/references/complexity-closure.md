@@ -31,3 +31,9 @@ fixes automatically, and never reopens unrelated passed Stories by itself.
 If Ponytail is not installed, use an equivalent configured complexity Reviewer
 or record the optional gate as unavailable. Do not install lifecycle hooks or
 global plugins from inside a Studio run.
+
+Ponytail is an independent global capability, not a copied Studio package. It
+may be triggered directly in ordinary coding sessions. Studio invokes the same
+configured `ponytail-review` after focused checks and uses `ponytail-audit` only
+at bounded phase/release checkpoints; installing or upgrading it remains an
+explicit action outside the active run.
