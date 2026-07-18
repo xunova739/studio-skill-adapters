@@ -17,12 +17,24 @@ class DistributionContractTests(unittest.TestCase):
         report = self.module.check_distribution(REPO_ROOT)
         self.assertEqual(
             sorted(report["skill_names"]),
-            ["1d-platform-dev", "autonomous-studio", "pm-spec", "studio-runner"],
+            [
+                "1d-platform-dev",
+                "autonomous-studio",
+                "pm-spec",
+                "spec-to-contract",
+                "studio-runner",
+            ],
         )
         self.assertEqual(report["errors"], [])
 
     def test_skill_entries_are_thin_and_have_only_standard_frontmatter(self) -> None:
-        for name in ("1d-platform-dev", "autonomous-studio", "pm-spec", "studio-runner"):
+        for name in (
+            "1d-platform-dev",
+            "autonomous-studio",
+            "pm-spec",
+            "spec-to-contract",
+            "studio-runner",
+        ):
             path = REPO_ROOT / "packages" / name / "SKILL.md"
             self.assertLessEqual(len(path.read_text(encoding="utf-8").splitlines()), 200)
             frontmatter = self.module.read_frontmatter(path)
@@ -91,6 +103,20 @@ class DistributionContractTests(unittest.TestCase):
             "binding and use a fresh Validator",
         ):
             self.assertIn(required, review_freeze)
+
+        adversarial = (
+            REPO_ROOT
+            / "packages/studio-runner/references/evidence-led-adversarial-review.md"
+        ).read_text(encoding="utf-8")
+        for required in (
+            "confirmation bias",
+            "try to falsify",
+            "complete Task",
+            "codeEvidence",
+            "reproductionOrReasoning",
+            "Do not report a style preference",
+        ):
+            self.assertIn(required, adversarial)
 
     def test_runtime_state_is_ignored_but_authority_artifact_is_distributable(self) -> None:
         runtime_paths = [

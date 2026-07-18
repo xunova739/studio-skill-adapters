@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "sourceArtifacts": [
+    {
+      "kind": "prd",
+      "path": ".planning/prd.md",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "FEATURE-001",
+      "title": "Replace with one independently verifiable result",
+      "sourceRefs": [".planning/prd.md#US-001"],
+      "dependsOn": [],
+      "scopeFiles": ["src/feature/"],
+      "acceptanceCriteria": [
+        "Given the declared actor and precondition, when the action is executed, then the observable result matches the approved PRD and failure leaves no partial side effects"
+      ],
+      "checks": ["npm run test -- feature"],
+      "mustNot": ["Do not change behavior outside the cited PRD scope"],
+      "actors": {
+        "allowed": ["declared_actor"],
+        "forbidden": ["unrelated_actor"]
+      },
+      "stateTransitions": [],
+      "writes": [],
+      "sideEffects": [],
+      "semanticConflictKeys": ["shared-type:feature-contract"],
+      "executionRole": "code-executor",
+      "environmentMode": "none",
+      "databaseCapabilities": [],
+      "databaseScopes": [],
+      "externalOnly": false,
+      "requiresApproval": false,
+      "minimumCheckLevel": "story",
+      "definitionHash": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
+}

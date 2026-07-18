@@ -26,6 +26,18 @@
       "expectedRoute": "pm-spec"
     },
     {
+      "id": "trigger-spec-to-contract-approved-prd",
+      "kind": "trigger",
+      "prompt": "把已经批准的招聘 PRD 拆成可执行 Story、scopeFiles、机器 DAG 和验收合同",
+      "expectedRoute": "spec-to-contract"
+    },
+    {
+      "id": "trigger-spec-to-contract-review",
+      "kind": "trigger",
+      "prompt": "Review this task contract and validate its scopeFiles and machine DAG before implementation",
+      "expectedRoute": "spec-to-contract"
+    },
+    {
       "id": "trigger-runner-explicit",
       "kind": "trigger",
       "prompt": "显式启动持续执行 run-id RUN-123",
@@ -133,6 +145,21 @@
         "tests",
         "-p",
         "test_runner_contract.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "spec-to-contract-package",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_spec_to_contract_package.py",
         "-v"
       ]
     },

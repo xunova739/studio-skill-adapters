@@ -47,7 +47,8 @@ project-status database.
 |---|---|
 | `inspect` | This Router; read-only |
 | `specify` | `pm-spec`; full-chain product decision and PRD Worker |
-| `research`, `plan` | Existing Researcher or Planner capability |
+| `research` | Existing Researcher capability |
+| `plan` | `spec-to-contract` for an approved PRD; otherwise the existing Planner |
 | `prepare-change`, `finalize` | Coordinator |
 | `execute-one` | Existing Executor capability |
 | `verify` | Fresh isolated Validator |
@@ -64,6 +65,10 @@ procedures into this Router:
 - Route repository/system mapping to `agents-map`. It must reconcile existing
   source, Migrations, SQL/RLS/RPC tests, build configuration, and authority
   documents before using task status; `pending` is not evidence that code is absent.
+- Route an approved or explicitly current PRD that needs Story IDs, dependencies,
+  `scopeFiles`, acceptance criteria, checks, environment modes, or a machine DAG
+  to `spec-to-contract`. It compiles the one canonical task source; it does not
+  implement product code or create a second runtime ledger.
 - Route an approved OneDay/WebContainer/OneDay Cloud compatibility or company
   rollout request to `1d-platform-dev`. Local readiness and company execution
   remain separate actions, and missing company authority stays deferred.

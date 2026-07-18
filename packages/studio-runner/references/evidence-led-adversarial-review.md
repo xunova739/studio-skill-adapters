@@ -1,0 +1,51 @@
+# Evidence-led adversarial review
+
+## Purpose
+
+A fresh Validator should actively try to falsify the candidate's correctness,
+not merely confirm that the Builder followed the happy path. This is the useful
+part of prompts such as "treat this as a legacy mess": they raise search effort.
+The label itself is not evidence and creates confirmation bias, so the review
+contract uses an evidence-led adversarial posture instead.
+
+## Required posture
+
+- Begin with the hypothesis that a hidden defect may exist, then try to disprove
+  the candidate across the complete Task. Do not begin with the conclusion that
+  the code is bad.
+- Read the complete Validator context plan. `scopeFiles` is the write boundary,
+  not the read boundary; inspect direct callers, consumers, shared contracts,
+  state/data/permission paths, tests, and relevant migration/RPC/RLS evidence.
+- Sweep every acceptance criterion in one pass even after finding a defect.
+- Separately challenge logic, state transitions, permissions, concurrency,
+  idempotency, failure recovery, external boundaries, data leakage, refresh,
+  partial success, and architecture coupling introduced by the candidate.
+- Attempt at least one counterexample for every non-trivial invariant. Prefer a
+  focused executable check; when execution is impossible, give a bounded causal
+  trace from input and state to the incorrect observable result.
+
+## Finding evidence gate
+
+Every review item must contain:
+
+1. an exact file and line when the defect is in product source, or an explicit
+   cross-file boundary when one line cannot represent it;
+2. `codeEvidence`: a short factual description of the relevant implementation,
+   without inventing runtime behavior;
+3. `reproductionOrReasoning`: the triggering input/state and the observable
+   failure, or a complete causal trace;
+4. at least one bound check/evidence reference;
+5. user or system impact, a bounded fix direction, and an exact recheck.
+
+Do not report a style preference, hypothetical redesign, generic "architecture
+is poor" claim, or unproven risk as a defect. If the hypothesis cannot be tied
+to the candidate diff or its proven blast radius, omit it or record it as a
+non-blocking future observation outside the verdict.
+
+## PASS and RETRY
+
+`RETRY` contains all evidence-backed findings from the complete sweep, not only
+the first failure. `PASS` means the Validator attempted the adversarial sweep,
+found no evidence-backed blocking defect, every acceptance criterion passed,
+all required checks exited zero, and the product hash remained unchanged. It
+does not mean the repository is globally clean or ideally designed.

@@ -67,6 +67,12 @@ drift are rejected. There is no fallback transition.
 
 ## Validator PASS gate
 
+Before applying the gate, the Validator follows the evidence-led adversarial
+review contract: it attempts counterexamples across logic, state, permissions,
+concurrency, recovery and introduced architecture coupling, while treating
+"bad code" only as a hypothesis. Findings without exact code evidence and a
+reproducible or complete causal path are rejected as confirmation bias.
+
 A Validator may return `PASS` only when all of the following are true:
 
 1. its context ID is the contracted Validator context and differs from the

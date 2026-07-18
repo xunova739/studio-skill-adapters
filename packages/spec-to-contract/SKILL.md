@@ -1,0 +1,200 @@
+---
+name: spec-to-contract
+description: >-
+  将已经确认或已评审的产品 PRD 转换为 Studio 可执行、可校验、可追溯的机器实施合同。用户提到“把 PRD 拆成开发 Story/Task”“生成实施合同”“补 scopeFiles、依赖和验收门禁”“让弱模型按边界开发”“PRD 进入开发前检查”时必须使用。本 Skill 负责 PRD 到任务合同的编译、代码库映射、覆盖检查和交接，不负责需求探索、不替代 pm-spec、不编写产品代码、不连接公司或生产环境。
+---
+
+# Spec to Contract
+
+把产品语言编译成开发模型不能随意解释的实施边界。产品 PRD 继续回答“要什么”；本 Skill 回答“这次允许改什么、必须证明什么、不能做什么”。
+
+## 固定边界
+
+- 只消费已经确认、Approved 或由用户明确指定为当前版本的 PRD；需求仍含业务歧义时退回 `pm-spec`，不猜口径。
+- 先读取项目已有的 `AGENTS.md`、artifact map、PRD、架构、数据、权限、测试和任务权威；不得创建第二套可编辑 PRD 或任务账本。
+- 一个任务只允许一个执行角色和一个环境模式。数据库 Schema 变更与普通代码实现必须拆开。
+- `scopeFiles` 只冻结写入边界，不限制只读理解范围。Builder 和 Validator
+  仍须完整读取直接依赖、消费者、共享类型、权限、数据对象和聚焦测试；必要
+  读文件不得因为不在 `scopeFiles` 中被省略。
+- 不写产品代码、不运行部署、不连接数据库、不读取凭证、不修改公司环境。
+- 输出合同不等于实现完成；只有 Runner、Builder、fresh Validator 和正式证据可以改变执行状态。
+- 现有代码可能已经实现需求。合同描述验收结果，不要求为了产生 diff 重写代码。
+
+## 输入前置条件
+开始转换前确认以下材料：
+
+1. 产品 PRD 路径与版本状态。
+2. 项目规则和架构权威路径。
+3. 唯一任务定义源；若不存在，按项目 artifact map 提议一个，不能静默创建平行账本。
+4. 代码库根目录和可运行的验证命令。
+5. 是否涉及数据库、可丢弃环境、公司环境或正式操作。
+
+以下任一情况必须 fail closed：
+
+- 两份可编辑 PRD 或 Task 对同一事实冲突；
+- PRD 没写清角色、状态、异常或“不影响什么”，且不同解释会改变业务行为；
+- 无法确认公司/生产操作是否已授权；
+- Task 必须跨越互相无关的领域才能产生一个可验收结果；
+- 只能通过降低测试、修改验收标准或伪造外部证据才能通过。
+
+## 转换流程
+### 1. 解析权威材料
+优先使用项目显式 `.studio/artifact-map.json`。没有时遵守现有 `.planning/`、`.specs/`、`docs/` 和项目规则的优先级。
+
+为每条可实施需求建立稳定引用，例如：
+
+```text
+PRD#US-014
+PRD#FR-027
+PERMISSIONS#ROLE-006
+DATA#RPC-OFFER-003
+TESTS#TC-OFFER-011
+```
+
+引用必须能在源文件中找到，不能凭空生成“看起来合理”的编号。
+
+### 2. 做业务覆盖盘点
+逐节点提取：
+
+- 用户操作和可观察结果；
+- 允许角色与禁止角色；
+- 前置状态、成功状态和非法状态边；
+- 创建、更新、追加写和不得覆盖的事实；
+- 事件、审计、任务、通知、文件和外部调用副作用；
+- 并发、重复提交、权限撤销、资源耗尽、失败回滚和恢复；
+- 明确的 Non-goals 与“不影响什么”。
+
+读取 `references/mapping-rules.md`，按映射表把每类产品要求转成合同字段和验收证据。
+
+### 3. 只读映射代码库
+沿现有调用链定位真实实现面：
+
+```text
+路由/页面 → 共享组件 → Context/Hook → Domain Query/Command
+→ Provider/Adapter → RPC/RLS/Migration → 测试
+```
+
+记录：
+
+- 可复用模式及其路径；
+- 必须修改或新建的最小文件集合；
+- 共享类型、Provider、数据库对象、RPC/action、状态、权限、事件和通知冲突键；
+- 项目实际存在的 focused、typecheck、build、SQL、浏览器和安全检查。
+
+同时把必须完整阅读的写入目标、直接依赖/消费者、共享合同和聚焦测试交给
+Runner 的 Task Context Compiler。机器合同不复制这些源码正文，也不把读取
+清单错误地变成写入权限。若强制上下文超过目标模型容量，先拆 Task 或调整
+边界，不能截断关键文件后继续开发。
+
+不要把猜测的文件放进 `scopeFiles`。无法定位时先输出 `contract_blocked` 和缺失信息，不生成伪精确合同。
+
+### 4. 按结果拆 Task
+每个 Task 必须是一个可独立验收的业务或工程结果，而不是机械的“前端一条、后端一条”。推荐顺序：
+
+1. 类型、状态、错误、权限和领域合同；
+2. Migration/RLS/RPC 或外部 Provider 合同；
+3. Adapter/Repository/Domain 实现；
+4. 页面和交互接线；
+5. 跨层闭环与异常恢复；
+6. 阶段级安全、浏览器、数据和交付门禁。
+
+当多个文件必须同时变化才能形成一个可验证结果时合并；当执行角色、数据库权限、公司授权或失败恢复边界不同则拆开。
+
+### 5. 生成机器合同
+
+使用 `assets/implementation-contract.template.json` 作为起点。每个 Task 至少填写：
+
+- `id`、`title`、`sourceRefs`、`dependsOn`；
+- `scopeFiles`；
+- `acceptanceCriteria` 和 `checks`；
+- `mustNot`；
+- `actors.allowed/forbidden`；
+- `stateTransitions`、`writes`、`sideEffects`；
+- `semanticConflictKeys`；
+- `executionRole`、`environmentMode`、数据库 capabilities/scopes；
+- `externalOnly`、`requiresApproval`、`minimumCheckLevel`。
+
+Acceptance Criterion 使用可重放句式：
+
+```text
+Given <可建立前置>
+When <具体操作>
+Then <可观察结果>
+And <不变量/无副作用>
+Evidence <检查或证据类型>
+```
+
+不要使用“工作正常”“接好接口”“页面正确”“支持验证”等无法判定的描述。
+
+### 6. 运行确定性校验
+
+从 Skill 根目录运行：
+
+```bash
+python3 scripts/contract_tool.py stamp \
+  --project-root <project-root> \
+  --input <draft-contract.json> \
+  --output <canonical-task-source.json>
+
+python3 scripts/contract_tool.py validate \
+  --project-root <project-root> \
+  --input <canonical-task-source.json>
+```
+
+`stamp` 会绑定源文件 hash 和 Task `definitionHash`；`validate` 会检查：
+
+- 源引用存在且 hash 未漂移；
+- Task ID、依赖和 DAG 合法；
+- scope 路径安全且非空；
+- acceptance/check/mustNot 不为空；
+- 公司、数据库和普通代码角色边界；
+- 所有源引用至少被一个 Task 覆盖；
+- 没有把 runtime status、attempt、pass 或 commit 混入定义源。
+
+校验失败时修改合同，不得修改脚本或 Schema 放宽标准。
+
+### 7. 独立合同复核
+
+进入实现前交给 fresh、只读 Reviewer。Reviewer 只检查：
+
+- PRD 是否全部覆盖；
+- Task 是否过大、过碎或依赖错误；
+- scope 是否遗漏真实链路或包含无关文件；
+- 权限、状态、事务、幂等、并发、恢复和敏感数据边界；
+- 检查能否真实证明 Acceptance Criteria；
+- 环境模式是否把本地、可丢弃环境和公司操作分开。
+
+Reviewer 返回 `pass` 或带字段路径的 `retry`。不得让合同编写者用同一上下文自验通过。
+
+## 输出
+
+默认交付：
+
+1. 项目唯一 canonical machine task source；
+2. 由项目现有 renderer 生成的人类只读 Task 投影；
+3. 合同覆盖摘要：源引用数、Task 数、未覆盖数、环境模式分布、阻塞项；
+4. Studio/Runner handoff：合同路径、hash、source HEAD、下一 action；
+   以及 Task Context Compiler 必须覆盖的直接依赖、消费者和测试线索；
+5. 明确说明“合同已准备”不等于“代码已实现”或“公司已上线”。
+
+## 与相邻 Skill 的路由
+
+| 用户意图 | 交给谁 |
+|---|---|
+| 需求还模糊、讨论产品边界 | `demand-discovery` |
+| 编写或修改产品 PRD | `pm-spec` |
+| 已确认 PRD 转开发 Story/实施合同 | 本 Skill |
+| 执行一个 Task | Studio Executor/Runner |
+| 验收代码或证据 | fresh Validator |
+| 部署、数据库 apply、公司外部写入 | 独立 Deploy/Database Provider + 显式授权 |
+
+## 完成条件
+
+- PRD/架构/权限/数据/测试源均被 hash 绑定；
+- 每个 `sourceRef` 存在并至少映射到一个 Task；
+- 每个 Task 都有合法 scope、验收、检查、禁止项、角色和环境模式；
+- DAG 无环且外部/公司 Task 不进入本地自动执行；
+- `scopeFiles` 保持最小写入边界，完整读取责任已交给 Task Context Compiler；
+- Schema 与 `contract_tool.py validate` 通过；
+- fresh Reviewer 通过；
+- 没有创建第二任务账本、产品代码变化、数据库连接或公司环境副作用。

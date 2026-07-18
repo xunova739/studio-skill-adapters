@@ -16,7 +16,13 @@ class LocalSkillInstallTests(unittest.TestCase):
 
     def source_fixture(self, root: Path) -> Path:
         source = root / "source"
-        for name in ("1d-platform-dev", "autonomous-studio", "pm-spec", "studio-runner"):
+        for name in (
+            "1d-platform-dev",
+            "autonomous-studio",
+            "pm-spec",
+            "spec-to-contract",
+            "studio-runner",
+        ):
             skill = source / "packages" / name
             skill.mkdir(parents=True)
             (skill / "SKILL.md").write_text(
@@ -69,6 +75,7 @@ class LocalSkillInstallTests(unittest.TestCase):
             self.assertTrue((hub / "global/autonomous-studio").is_symlink())
             self.assertTrue((hub / "global/1d-platform-dev").is_symlink())
             self.assertTrue((hub / "global/pm-spec").is_symlink())
+            self.assertTrue((hub / "global/spec-to-contract").is_symlink())
             self.assertTrue((hub / "global/studio-runner").is_symlink())
             self.assertEqual(
                 (hub / "global/autonomous-studio").resolve(),
@@ -81,6 +88,10 @@ class LocalSkillInstallTests(unittest.TestCase):
             self.assertEqual(
                 (hub / "global/pm-spec").resolve(),
                 (bundle / "packages/pm-spec").resolve(),
+            )
+            self.assertEqual(
+                (hub / "global/spec-to-contract").resolve(),
+                (bundle / "packages/spec-to-contract").resolve(),
             )
             self.assertEqual(
                 (hub / "global/studio-runner").resolve(),
@@ -98,6 +109,10 @@ class LocalSkillInstallTests(unittest.TestCase):
                 self.assertEqual(
                     (client / "pm-spec").resolve(),
                     (bundle / "packages/pm-spec").resolve(),
+                )
+                self.assertEqual(
+                    (client / "spec-to-contract").resolve(),
+                    (bundle / "packages/spec-to-contract").resolve(),
                 )
                 self.assertEqual(
                     (client / "studio-runner").resolve(),
@@ -136,6 +151,30 @@ class LocalSkillInstallTests(unittest.TestCase):
             self.assertEqual(first["bundleRoot"], second["bundleRoot"])
             self.assertEqual(second["changed"], 0)
             self.assertEqual(len(list((hub / "archive").iterdir())), 1)
+
+    def test_standalone_spec_to_contract_is_archived_before_linking_bundle(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = self.source_fixture(root)
+            hub, codex, claude = root / "hub", root / "codex", root / "claude"
+            self.legacy_fixture(hub, codex, claude)
+            standalone = hub / "global/spec-to-contract"
+            standalone.mkdir(parents=True)
+            (standalone / "SKILL.md").write_text("standalone\n", encoding="utf-8")
+
+            plan = self.module.plan_install(
+                source, hub, [codex, claude], explicit=True
+            )
+            archive = Path(plan["standaloneArchives"]["spec-to-contract"])
+            result = self.module.apply_install(plan)
+
+            self.assertTrue(archive.is_dir())
+            self.assertEqual((archive / "SKILL.md").read_text(), "standalone\n")
+            self.assertTrue((hub / "global/spec-to-contract").is_symlink())
+            self.assertEqual(
+                (hub / "global/spec-to-contract").resolve(),
+                (Path(result["bundleRoot"]) / "packages/spec-to-contract").resolve(),
+            )
 
     def test_new_content_hash_repoints_links_without_archiving_prior_local_bundle(self) -> None:
         with TemporaryDirectory() as tmp:

@@ -1,0 +1,29 @@
+{
+  "skill_name": "spec-to-contract",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "产品 PRD 已经 Approved，请结合当前仓库把 Offer 回应节点拆成 Studio 可执行任务，补齐文件范围、权限、幂等、并发和验收命令，但不要开始写代码。",
+      "expected_output": "读取权威 PRD 和代码库，生成带 sourceRefs、scopeFiles、acceptanceCriteria、checks、mustNot、环境模式和冲突键的机器合同，并运行确定性校验。",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "这份 PRD 里写了两个人同时审批、权限可能中途收回、失败不能产生通知。帮我检查现有开发 Task 有没有把这些边界都转成验收标准。",
+      "expected_output": "执行覆盖审查，指出并发、权限撤销和无副作用要求对应的缺失 Task/验收证据，不修改产品代码。",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "需求还没定，我想先讨论候选人能不能自己登录招聘助手。",
+      "expected_output": "不生成实施合同，路由回需求探索或 pm-spec 处理业务边界。",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "按照这个已经拆好的 TASK-017 开始修代码并提交。",
+      "expected_output": "不由本 Skill 实现，交给 Studio Executor/Runner；本 Skill 仅在合同缺失或需要复核时介入。",
+      "files": []
+    }
+  ]
+}

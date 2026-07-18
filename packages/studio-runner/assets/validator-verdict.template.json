@@ -28,6 +28,8 @@
       "file": null,
       "line": null,
       "problem": "<observable defect>",
+      "codeEvidence": "<exact implementation fact at the cited path or boundary>",
+      "reproductionOrReasoning": "<triggering state and observable failure, or complete causal trace>",
       "evidenceRefs": ["check-0"],
       "fixDirection": "<bounded correction>",
       "acceptanceCheck": "<exact recheck>"

@@ -1,0 +1,508 @@
+#!/usr/bin/env python3
+"""Stamp and validate spec-to-contract manifests without third-party packages."""
+
+from __future__ import annotations
+
+import argparse
+from copy import deepcopy
+from hashlib import sha256
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import tempfile
+from typing import Any
+
+
+SCHEMA_VERSION = 1
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+CONFLICT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+ENVIRONMENT_MODES = {
+    "none",
+    "migration_only",
+    "disposable_database",
+    "company_only",
+}
+EXECUTION_ROLES = {"code-executor", "database-schema-executor"}
+CHECK_LEVELS = {"story", "batch", "phase"}
+DATABASE_CAPABILITIES = {
+    "tables",
+    "fields",
+    "indexes",
+    "constraints",
+    "rls",
+    "rpc",
+    "triggers",
+    "views",
+    "storagePolicies",
+}
+SOURCE_KINDS = {"prd", "architecture", "permissions", "data", "tests", "tasks"}
+TOP_LEVEL_KEYS = {"schemaVersion", "sourceArtifacts", "tasks"}
+SOURCE_KEYS = {"kind", "path", "sha256"}
+TASK_KEYS = {
+    "id",
+    "title",
+    "sourceRefs",
+    "dependsOn",
+    "scopeFiles",
+    "acceptanceCriteria",
+    "checks",
+    "mustNot",
+    "actors",
+    "stateTransitions",
+    "writes",
+    "sideEffects",
+    "semanticConflictKeys",
+    "executionRole",
+    "environmentMode",
+    "databaseCapabilities",
+    "databaseScopes",
+    "externalOnly",
+    "requiresApproval",
+    "minimumCheckLevel",
+    "definitionHash",
+}
+DYNAMIC_TASK_KEYS = {
+    "status",
+    "attempt",
+    "attempts",
+    "passed",
+    "commit",
+    "result",
+    "reviewQueue",
+    "blockingReason",
+}
+VAGUE_ACCEPTANCE = re.compile(
+    r"^(?:工作正常|接好接口|接口已接好|页面正确|页面正确显示|支持权限|测试通过|works?|done)$",
+    re.IGNORECASE,
+)
+
+
+class ContractError(ValueError):
+    """A deterministic contract check failed."""
+
+
+def _load_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise ContractError(f"invalid JSON: {path}") from exc
+    if not isinstance(value, dict):
+        raise ContractError("contract root must be an object")
+    return value
+
+
+def _canonical(value: Any) -> bytes:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+
+def _hash_bytes(value: bytes) -> str:
+    return sha256(value).hexdigest()
+
+
+def _file_hash(path: Path) -> str:
+    digest = sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _safe_relative(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
+        raise ContractError(f"{field} must be a non-empty relative POSIX path")
+    path = PurePosixPath(value)
+    if path.is_absolute() or value.startswith("~") or any(
+        part in {"", ".", ".."} for part in path.parts
+    ):
+        raise ContractError(f"{field} must stay inside the project root: {value!r}")
+    return path.as_posix()
+
+
+def _project_file(root: Path, relative: str, field: str) -> Path:
+    safe = _safe_relative(relative, field)
+    # macOS exposes temporary paths through both /var and /private/var. Resolve
+    # the root before containment checks so the same real directory is not
+    # mistaken for a path escape.
+    root = root.resolve()
+    cursor = root
+    for part in PurePosixPath(safe).parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise ContractError(f"{field} may not traverse a symlink: {safe}")
+    resolved = cursor.resolve(strict=False)
+    try:
+        resolved.relative_to(root)
+    except ValueError as exc:
+        raise ContractError(f"{field} escapes the project root: {safe}") from exc
+    return cursor
+
+
+def _string(value: Any, field: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ContractError(f"{field} must be a non-empty string")
+    return value.strip()
+
+
+def _string_list(
+    value: Any,
+    field: str,
+    *,
+    non_empty: bool = False,
+    paths: bool = False,
+) -> list[str]:
+    if not isinstance(value, list) or (non_empty and not value):
+        suffix = "non-empty " if non_empty else ""
+        raise ContractError(f"{field} must be a {suffix}array")
+    normalized: list[str] = []
+    for index, item in enumerate(value):
+        normalized.append(
+            _safe_relative(item, f"{field}[{index}]")
+            if paths
+            else _string(item, f"{field}[{index}]")
+        )
+    if len(normalized) != len(set(normalized)):
+        raise ContractError(f"{field} must not contain duplicates")
+    return normalized
+
+
+def _exact_keys(value: dict[str, Any], expected: set[str], field: str) -> None:
+    missing = expected - set(value)
+    extra = set(value) - expected
+    if missing or extra:
+        raise ContractError(
+            f"{field} keys drifted; missing={sorted(missing)}, extra={sorted(extra)}"
+        )
+
+
+def _split_source_ref(value: str, field: str) -> tuple[str, str]:
+    if "#" not in value:
+        raise ContractError(f"{field} must use <source-path>#<stable-id>")
+    path, anchor = value.rsplit("#", 1)
+    return _safe_relative(path, field), _string(anchor, field)
+
+
+def _task_definition_hash(
+    task: dict[str, Any], source_hashes: dict[str, str]
+) -> str:
+    payload = deepcopy(task)
+    payload.pop("definitionHash", None)
+    bound_hashes: dict[str, str] = {}
+    for index, ref in enumerate(payload.get("sourceRefs", [])):
+        path, _ = _split_source_ref(ref, f"task.sourceRefs[{index}]")
+        if path not in source_hashes:
+            raise ContractError(f"sourceRef points to undeclared source artifact: {path}")
+        bound_hashes[path] = source_hashes[path]
+    payload["sourceArtifactHashes"] = bound_hashes
+    return _hash_bytes(_canonical(payload))
+
+
+def _validate_transition(value: Any, field: str) -> None:
+    if not isinstance(value, dict):
+        raise ContractError(f"{field} must be an object")
+    expected = {"aggregate", "from", "action", "to"}
+    _exact_keys(value, expected, field)
+    for key in sorted(expected):
+        _string(value[key], f"{field}.{key}")
+
+
+def _validate_task(
+    task: Any,
+    index: int,
+    root: Path,
+    source_texts: dict[str, str],
+    source_hashes: dict[str, str],
+    *,
+    check_hash: bool,
+) -> dict[str, Any]:
+    field = f"tasks[{index}]"
+    if not isinstance(task, dict):
+        raise ContractError(f"{field} must be an object")
+    if DYNAMIC_TASK_KEYS & set(task):
+        raise ContractError(
+            f"{field} contains runtime state keys: {sorted(DYNAMIC_TASK_KEYS & set(task))}"
+        )
+    _exact_keys(task, TASK_KEYS, field)
+
+    task_id = _string(task["id"], f"{field}.id")
+    if not ID_RE.fullmatch(task_id):
+        raise ContractError(f"{field}.id has an invalid format")
+    _string(task["title"], f"{field}.title")
+    source_refs = _string_list(task["sourceRefs"], f"{field}.sourceRefs", non_empty=True)
+    _string_list(task["dependsOn"], f"{field}.dependsOn")
+    scopes = _string_list(
+        task["scopeFiles"], f"{field}.scopeFiles", non_empty=True, paths=True
+    )
+    for scope_index, scope in enumerate(scopes):
+        _project_file(root, scope, f"{field}.scopeFiles[{scope_index}]")
+
+    criteria = _string_list(
+        task["acceptanceCriteria"],
+        f"{field}.acceptanceCriteria",
+        non_empty=True,
+    )
+    for criterion in criteria:
+        if VAGUE_ACCEPTANCE.fullmatch(criterion.strip()):
+            raise ContractError(f"{field} contains vague acceptance criterion: {criterion!r}")
+    _string_list(task["checks"], f"{field}.checks", non_empty=True)
+    _string_list(task["mustNot"], f"{field}.mustNot", non_empty=True)
+
+    actors = task["actors"]
+    if not isinstance(actors, dict):
+        raise ContractError(f"{field}.actors must be an object")
+    _exact_keys(actors, {"allowed", "forbidden"}, f"{field}.actors")
+    _string_list(actors["allowed"], f"{field}.actors.allowed")
+    _string_list(actors["forbidden"], f"{field}.actors.forbidden")
+
+    transitions = task["stateTransitions"]
+    if not isinstance(transitions, list):
+        raise ContractError(f"{field}.stateTransitions must be an array")
+    for transition_index, transition in enumerate(transitions):
+        _validate_transition(
+            transition, f"{field}.stateTransitions[{transition_index}]"
+        )
+    _string_list(task["writes"], f"{field}.writes")
+    _string_list(task["sideEffects"], f"{field}.sideEffects")
+
+    conflict_keys = _string_list(
+        task["semanticConflictKeys"], f"{field}.semanticConflictKeys"
+    )
+    if len(conflict_keys) > 32 or any(
+        not CONFLICT_RE.fullmatch(key) for key in conflict_keys
+    ):
+        raise ContractError(f"{field}.semanticConflictKeys contains an invalid key")
+
+    role = task["executionRole"]
+    mode = task["environmentMode"]
+    if role not in EXECUTION_ROLES:
+        raise ContractError(f"{field}.executionRole is invalid")
+    if mode not in ENVIRONMENT_MODES:
+        raise ContractError(f"{field}.environmentMode is invalid")
+    capabilities = _string_list(
+        task["databaseCapabilities"], f"{field}.databaseCapabilities"
+    )
+    if any(item not in DATABASE_CAPABILITIES for item in capabilities):
+        raise ContractError(f"{field}.databaseCapabilities contains an unknown capability")
+    database_scopes = _string_list(
+        task["databaseScopes"], f"{field}.databaseScopes"
+    )
+
+    external_only = task["externalOnly"]
+    requires_approval = task["requiresApproval"]
+    if not isinstance(external_only, bool) or not isinstance(requires_approval, bool):
+        raise ContractError(f"{field} externalOnly/requiresApproval must be booleans")
+    if task["minimumCheckLevel"] not in CHECK_LEVELS:
+        raise ContractError(f"{field}.minimumCheckLevel is invalid")
+
+    if role == "code-executor" and (capabilities or database_scopes):
+        raise ContractError(f"{field} code-executor cannot claim database capabilities")
+    if role == "database-schema-executor" and (
+        not capabilities or not database_scopes or mode == "none"
+    ):
+        raise ContractError(
+            f"{field} database-schema-executor requires database scope and a database environment mode"
+        )
+    if mode == "none" and external_only:
+        raise ContractError(f"{field} local mode cannot be externalOnly")
+    if mode == "migration_only" and external_only:
+        raise ContractError(f"{field} migration_only must remain a local artifact task")
+    if mode == "disposable_database" and not requires_approval:
+        raise ContractError(f"{field} disposable database access requires approval")
+    if mode == "company_only" and (not external_only or not requires_approval):
+        raise ContractError(
+            f"{field} company_only requires externalOnly=true and requiresApproval=true"
+        )
+
+    for ref_index, ref in enumerate(source_refs):
+        path, anchor = _split_source_ref(ref, f"{field}.sourceRefs[{ref_index}]")
+        if path not in source_texts:
+            raise ContractError(f"{field} references undeclared source: {path}")
+        if anchor not in source_texts[path]:
+            raise ContractError(f"{field} source anchor is missing: {ref}")
+
+    definition_hash = task["definitionHash"]
+    if not isinstance(definition_hash, str) or not SHA256_RE.fullmatch(definition_hash):
+        raise ContractError(f"{field}.definitionHash must be lowercase sha256")
+    expected_hash = _task_definition_hash(task, source_hashes)
+    if check_hash and definition_hash != expected_hash:
+        raise ContractError(
+            f"{field}.definitionHash drifted; expected={expected_hash}, actual={definition_hash}"
+        )
+    return task
+
+
+def _detect_cycle(tasks: list[dict[str, Any]]) -> None:
+    by_id = {task["id"]: task for task in tasks}
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def visit(task_id: str) -> None:
+        if task_id in visiting:
+            raise ContractError(f"task dependency cycle includes {task_id}")
+        if task_id in visited:
+            return
+        visiting.add(task_id)
+        for dependency in by_id[task_id]["dependsOn"]:
+            if dependency not in by_id:
+                raise ContractError(f"task {task_id} depends on unknown task {dependency}")
+            visit(dependency)
+        visiting.remove(task_id)
+        visited.add(task_id)
+
+    for task_id in by_id:
+        visit(task_id)
+
+
+def _validate_contract(
+    contract: dict[str, Any], root: Path, *, check_hash: bool
+) -> dict[str, Any]:
+    _exact_keys(contract, TOP_LEVEL_KEYS, "contract")
+    if contract["schemaVersion"] != SCHEMA_VERSION:
+        raise ContractError("unsupported schemaVersion")
+
+    sources = contract["sourceArtifacts"]
+    if not isinstance(sources, list) or not sources:
+        raise ContractError("sourceArtifacts must be a non-empty array")
+    source_texts: dict[str, str] = {}
+    source_hashes: dict[str, str] = {}
+    for index, source in enumerate(sources):
+        field = f"sourceArtifacts[{index}]"
+        if not isinstance(source, dict):
+            raise ContractError(f"{field} must be an object")
+        _exact_keys(source, SOURCE_KEYS, field)
+        if source["kind"] not in SOURCE_KINDS:
+            raise ContractError(f"{field}.kind is invalid")
+        relative = _safe_relative(source["path"], f"{field}.path")
+        if relative in source_texts:
+            raise ContractError(f"duplicate source artifact path: {relative}")
+        path = _project_file(root, relative, f"{field}.path")
+        if not path.is_file():
+            raise ContractError(f"source artifact does not exist: {relative}")
+        try:
+            source_texts[relative] = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise ContractError(f"source artifact is not readable UTF-8: {relative}") from exc
+        actual_hash = _file_hash(path)
+        source_hashes[relative] = actual_hash
+        declared_hash = source["sha256"]
+        if not isinstance(declared_hash, str) or not SHA256_RE.fullmatch(declared_hash):
+            raise ContractError(f"{field}.sha256 must be lowercase sha256")
+        if check_hash and declared_hash != actual_hash:
+            raise ContractError(
+                f"source artifact hash drifted: {relative}; expected={actual_hash}, actual={declared_hash}"
+            )
+
+    tasks = contract["tasks"]
+    if not isinstance(tasks, list) or not tasks:
+        raise ContractError("tasks must be a non-empty array")
+    normalized = [
+        _validate_task(
+            task,
+            index,
+            root,
+            source_texts,
+            source_hashes,
+            check_hash=check_hash,
+        )
+        for index, task in enumerate(tasks)
+    ]
+    ids = [task["id"] for task in normalized]
+    if len(ids) != len(set(ids)):
+        raise ContractError("task ids must be unique")
+    _detect_cycle(normalized)
+    return {
+        "schemaVersion": SCHEMA_VERSION,
+        "sourceArtifacts": len(sources),
+        "tasks": len(tasks),
+        "sourceRefs": len(
+            {ref for task in normalized for ref in task["sourceRefs"]}
+        ),
+        "environmentModes": {
+            mode: sum(task["environmentMode"] == mode for task in normalized)
+            for mode in sorted(ENVIRONMENT_MODES)
+        },
+    }
+
+
+def _stamp(contract: dict[str, Any], root: Path) -> dict[str, Any]:
+    stamped = deepcopy(contract)
+    _exact_keys(stamped, TOP_LEVEL_KEYS, "contract")
+    source_hashes: dict[str, str] = {}
+    for index, source in enumerate(stamped.get("sourceArtifacts", [])):
+        if not isinstance(source, dict):
+            raise ContractError(f"sourceArtifacts[{index}] must be an object")
+        _exact_keys(source, SOURCE_KEYS, f"sourceArtifacts[{index}]")
+        relative = _safe_relative(source["path"], f"sourceArtifacts[{index}].path")
+        path = _project_file(root, relative, f"sourceArtifacts[{index}].path")
+        if not path.is_file():
+            raise ContractError(f"source artifact does not exist: {relative}")
+        source["sha256"] = _file_hash(path)
+        source_hashes[relative] = source["sha256"]
+    for index, task in enumerate(stamped.get("tasks", [])):
+        if not isinstance(task, dict):
+            raise ContractError(f"tasks[{index}] must be an object")
+        task["definitionHash"] = _task_definition_hash(task, source_hashes)
+    _validate_contract(stamped, root, check_hash=True)
+    return stamped
+
+
+def _atomic_write(path: Path, value: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_name, path)
+    except Exception:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    for command in ("stamp", "validate"):
+        subparser = subparsers.add_parser(command)
+        subparser.add_argument("--project-root", required=True)
+        subparser.add_argument("--input", required=True)
+        if command == "stamp":
+            subparser.add_argument("--output", required=True)
+    return parser
+
+
+def main() -> int:
+    args = _parser().parse_args()
+    root = Path(args.project_root).expanduser().resolve()
+    if not root.is_dir():
+        raise ContractError("project-root must be an existing directory")
+    contract = _load_json(Path(args.input).expanduser())
+    if args.command == "stamp":
+        stamped = _stamp(contract, root)
+        output = Path(args.output).expanduser()
+        _atomic_write(output, stamped)
+        summary = _validate_contract(stamped, root, check_hash=True)
+        summary["output"] = str(output)
+    else:
+        summary = _validate_contract(contract, root, check_hash=True)
+    print(json.dumps(summary, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except ContractError as exc:
+        print(json.dumps({"status": "invalid", "error": str(exc)}, ensure_ascii=False))
+        raise SystemExit(2)

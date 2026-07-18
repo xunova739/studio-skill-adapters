@@ -22,6 +22,7 @@ SKILL_NAMES = (
     "1d-platform-dev",
     "autonomous-studio",
     "pm-spec",
+    "spec-to-contract",
     "studio-runner",
 )
 EXCLUDED_TOP_LEVEL = {
@@ -146,7 +147,7 @@ def _validate_source(source_root: Path) -> str:
     if sorted(discovered) != expected:
         raise LocalInstallError(
             "Studio source must expose exactly 1d-platform-dev, autonomous-studio, "
-            "pm-spec, and studio-runner"
+            "pm-spec, spec-to-contract, and studio-runner"
         )
     for name in SKILL_NAMES:
         if not (source_root / "packages" / name / "SKILL.md").is_file():
@@ -212,15 +213,26 @@ def plan_install(
         legacy_kind = "absent"
         archive = None
 
-    for name in ("1d-platform-dev", "pm-spec", "studio-runner"):
+    standalone_archives: Dict[str, str] = {}
+    for name in ("1d-platform-dev", "pm-spec", "spec-to-contract", "studio-runner"):
         entry = global_root / name
         if _exists(entry) and not (
             _same_link(entry, desired[name])
             or _is_prior_local_link(entry, hub_root, name)
         ):
-            raise LocalInstallError(
-                "global {} conflicts with the local plan".format(name)
-            )
+            if name == "spec-to-contract" and entry.is_dir() and not entry.is_symlink():
+                archive_path = hub_root / "archive" / (
+                    "spec-to-contract-standalone-{}".format(_legacy_digest(entry)[:12])
+                )
+                if _exists(archive_path):
+                    raise LocalInstallError(
+                        "standalone spec-to-contract archive path already exists"
+                    )
+                standalone_archives[name] = str(archive_path)
+            else:
+                raise LocalInstallError(
+                    "global {} conflicts with the local plan".format(name)
+                )
 
     return {
         "schemaVersion": 1,
@@ -234,6 +246,7 @@ def plan_install(
         "legacyKind": legacy_kind,
         "legacyPath": str(legacy),
         "archivePath": str(archive) if archive else None,
+        "standaloneArchives": standalone_archives,
     }
 
 
@@ -274,6 +287,7 @@ def apply_install(plan: Mapping[str, object]) -> Dict[str, object]:
 
     created_bundle = False
     moved_legacy = False
+    moved_standalone: List[Tuple[Path, Path]] = []
     created_links: List[Path] = []
     changed = 0
     archive = Path(str(plan["archivePath"])) if plan.get("archivePath") else None
@@ -311,6 +325,22 @@ def apply_install(plan: Mapping[str, object]) -> Dict[str, object]:
             moved_legacy = True
             changed += 1
 
+        standalone_archives = plan.get("standaloneArchives", {})
+        if not isinstance(standalone_archives, Mapping):
+            raise LocalInstallError("standalone archive plan is invalid")
+        for name, archive_value in standalone_archives.items():
+            if name != "spec-to-contract":
+                raise LocalInstallError("unsupported standalone Studio entry")
+            entry = global_root / name
+            archive_path = Path(str(archive_value))
+            if not entry.is_dir() or entry.is_symlink() or _exists(archive_path):
+                raise LocalInstallError("standalone Studio entry changed after preview")
+            archive_path.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(entry, archive_path)
+            os.chmod(archive_path, 0o700, follow_symlinks=False)
+            moved_standalone.append((entry, archive_path))
+            changed += 1
+
         for name in SKILL_NAMES:
             entry = global_root / name
             if not _same_link(entry, desired[name]):
@@ -344,6 +374,9 @@ def apply_install(plan: Mapping[str, object]) -> Dict[str, object]:
         for path in reversed(created_links):
             if path.is_symlink():
                 path.unlink()
+        for entry, archive_path in reversed(moved_standalone):
+            if _exists(archive_path) and not _exists(entry):
+                os.replace(archive_path, entry)
         if moved_legacy and archive is not None and _exists(archive) and not _exists(legacy):
             os.replace(archive, legacy)
         if created_bundle and bundle.exists():

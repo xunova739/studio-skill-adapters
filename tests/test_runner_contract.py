@@ -261,6 +261,47 @@ class RunnerContractTests(unittest.TestCase):
         selected = self.module.next_ready_task([task], statuses, mission)
         self.assertEqual(selected["id"], "task-a")
 
+    def test_review_package_binds_evidence_led_adversarial_policy(self) -> None:
+        task = valid_task()
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [{"command": "check", "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "now"}],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        self.assertEqual(
+            package["validatorPolicy"],
+            {
+                "isolatedContext": True,
+                "productSourceReadOnly": True,
+                "committed": False,
+                "reviewMode": "evidence-led-adversarial",
+                "fullAcceptanceSweep": True,
+                "architectureLogicSweep": True,
+                "confirmationBiasGuard": True,
+                "findingEvidenceRequired": True,
+            },
+        )
+
+        drifted = json.loads(json.dumps(package))
+        drifted["validatorPolicy"]["confirmationBiasGuard"] = False
+        drifted["validatorInvocationHash"] = self.module._digest(
+            self.module._review_invocation_payload(drifted),
+            self.module.EvidenceError,
+        )
+        drifted_without_hash = dict(drifted)
+        drifted_without_hash.pop("packageHash")
+        drifted["packageHash"] = self.module._digest(
+            drifted_without_hash, self.module.EvidenceError
+        )
+        with self.assertRaisesRegex(
+            self.module.EvidenceError, "evidence-led adversarial"
+        ):
+            self.module.validate_review_package(drifted)
+
     def test_nonzero_check_cannot_be_overridden_by_pass_verdict(self) -> None:
         task = valid_task()
         package = self.module.build_review_package(
@@ -335,6 +376,26 @@ class RunnerContractTests(unittest.TestCase):
             "reviewItems": [],
             **validator_bindings(package),
         }
+        with self.assertRaises(self.module.EvidenceError):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+        verdict["reviewItems"] = [{
+            "severity": "high",
+            "file": "src/a.py",
+            "line": 1,
+            "problem": "The candidate accepts a stale version.",
+            "codeEvidence": "The command path writes without comparing the expected version.",
+            "reproductionOrReasoning": "Submit version 1 after version 2 is saved; the stale value overwrites version 2.",
+            "evidenceRefs": ["check-0"],
+            "fixDirection": "Reject stale expected versions in the command boundary.",
+            "acceptanceCheck": "Add and run a stale-version focused test.",
+        }]
+        self.assertEqual(
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)["verdict"],
+            "RETRY",
+        )
+
+        del verdict["reviewItems"][0]["codeEvidence"]
         with self.assertRaises(self.module.EvidenceError):
             self.module.validate_verdict(package, verdict, PRODUCT_HASH)
 

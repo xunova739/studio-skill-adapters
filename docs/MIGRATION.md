@@ -21,7 +21,7 @@
 1. 用 `tools/install_local_studio.py` 对清洁重构根做 preview，确认可分发文件中恰好只有两个 `SKILL.md` 入口。
 2. 把完整清洁根复制到 `skills-hub/bundles/autonomous-studio-local-<content-hash>`；不复制 `.git`、`dist`、runtime、`.codex`、`.DS_Store`、env 或临时文件。
 3. 将旧实体母目录直接移动到 `skills-hub/archive/`，archive 权限收紧且不在 Skill 发现路径；不复制其中内容，也不加入 Git。
-4. `skills-hub/global` 只建立 `1d-platform-dev`、`autonomous-studio`、`pm-spec` 与 `studio-runner` 四个链接；Codex 和 Claude 两端分别链接这四个 global 入口。
+4. `skills-hub/global` 只建立 `1d-platform-dev`、`autonomous-studio`、`pm-spec`、`spec-to-contract` 与 `studio-runner` 五个链接；Codex 和 Claude 两端分别链接这五个 global 入口。已有独立 `spec-to-contract` 先原样移动到非发现 archive，再由内容寻址 bundle 接管，失败时复位。
 5. 不建立 `studio` 兼容链接。若发现已有同名入口或未知目标链接，切换 fail-closed。
 6. 用 Local Workspace Provider 写入 bundle 内的本机 profile：飞书 user 资源会话与 bot 消息能力分别记录，GitHub 绑定 `xunova739/studio-skill-adapters`；消息能力缺少既往成功或新鲜回执时保持阻断。
 7. 安装失败只回滚本次创建的链接/bundle，并把刚移动且未变化的旧目录复位；不删除用户后续修改。
@@ -98,6 +98,7 @@ full 不隐式创建根 AGENTS/CLAUDE，不配置真实 Agent Center，不启用
 - 目标不含历史、凭证、绝对个人路径或重复 Skill。
 - 新 project state 只保存 action cursor，不复制 Story 状态。
 - 所有旧 PASS 已按 definition/product/diff/engine/head hash 重新判断有效性。
+- 已批准 PRD 到机器 Task 的转换只由 bundled `spec-to-contract` 写入唯一 task source；`scopeFiles` 是写边界，不得被误用为阅读边界。
 - 数据库 Task 已与产品代码 Task 分离；旧批准和执行证据已按 manifest/scope/capability/connection/hash 重新验证。
 - 九类数据库能力都有明确外部环境权限与证据状态；没有把部分 Schema 应用、回滚或缺失验证写成数据库完成。
 - 迁移产物不含任意 SQL、DML/Drop、凭证或未授权连接信息。

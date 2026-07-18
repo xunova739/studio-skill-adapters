@@ -1,0 +1,7 @@
+interface:
+  display_name: "Spec to Contract"
+  short_description: "Compile approved PRDs into bounded machine tasks"
+  default_prompt: "Use $spec-to-contract to map the approved product specification and repository facts into one validated machine task source without editing product code."
+
+policy:
+  allow_implicit_invocation: true

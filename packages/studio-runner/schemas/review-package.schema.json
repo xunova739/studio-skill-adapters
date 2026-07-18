@@ -112,11 +112,25 @@
     },
     "validatorPolicy": {
       "type": "object",
-      "required": ["isolatedContext", "productSourceReadOnly", "committed"],
+      "required": [
+        "isolatedContext",
+        "productSourceReadOnly",
+        "committed",
+        "reviewMode",
+        "fullAcceptanceSweep",
+        "architectureLogicSweep",
+        "confirmationBiasGuard",
+        "findingEvidenceRequired"
+      ],
       "properties": {
         "isolatedContext": { "type": "boolean", "const": true },
         "productSourceReadOnly": { "type": "boolean", "const": true },
-        "committed": { "type": "boolean", "const": false }
+        "committed": { "type": "boolean", "const": false },
+        "reviewMode": { "type": "string", "const": "evidence-led-adversarial" },
+        "fullAcceptanceSweep": { "type": "boolean", "const": true },
+        "architectureLogicSweep": { "type": "boolean", "const": true },
+        "confirmationBiasGuard": { "type": "boolean", "const": true },
+        "findingEvidenceRequired": { "type": "boolean", "const": true }
       },
       "additionalProperties": false
     },

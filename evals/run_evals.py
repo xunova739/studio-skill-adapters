@@ -32,6 +32,20 @@ PM_SPEC_PATTERNS = (
     re.compile(r"(?:PRD|产品需求|需求文档|产品规格).*(?:推荐方案|上下游|异常|权限|数据)", re.IGNORECASE),
     re.compile(r"(?:write|draft|revise|review).*(?:PRD|product spec|feature brief)", re.IGNORECASE),
 )
+SPEC_TO_CONTRACT_PATTERNS = (
+    re.compile(
+        r"(?:已确认|已批准|Approved).*(?:PRD|产品规格).*(?:Story|Task|实施合同|scopeFiles|机器合同)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:PRD|产品规格).*(?:拆成|转换为|编译为).*(?:Story|Task|实施合同|机器任务)",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:review|validate|检查).*(?:task contract|implementation contract|scopeFiles|machine DAG)",
+        re.IGNORECASE,
+    ),
+)
 ONEDAY_PATTERNS = (
     re.compile(
         r"(?:OneDay|1d\s*平台|WebContainer|OneDay\s*Cloud|oneday-frontend-sdk).*(?:适配|检查|缺口|灰度|发布|迁移|门禁)",
@@ -50,6 +64,8 @@ def route_prompt(prompt: str) -> str:
         return "studio-runner"
     if any(pattern.search(prompt) for pattern in ONEDAY_PATTERNS):
         return "1d-platform-dev"
+    if any(pattern.search(prompt) for pattern in SPEC_TO_CONTRACT_PATTERNS):
+        return "spec-to-contract"
     if any(pattern.search(prompt) for pattern in PM_SPEC_PATTERNS):
         return "pm-spec"
     if any(pattern.search(prompt) for pattern in ROUTER_PATTERNS):

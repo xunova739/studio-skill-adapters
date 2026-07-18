@@ -9,7 +9,6 @@ Run one dependency-ready machine task per lane at a time. Treat the Provider as
 the only owner of Wave planning, run persistence, isolation, and process execution.
 
 ## Required inputs
-
 Require all of the following before execution:
 
 - an explicit request to start or resume a specific `run-id`;
@@ -32,7 +31,6 @@ state or a process is created.
 Reject missing, stale, ambiguous, unbounded, or implicitly inferred inputs.
 
 ## Executor lanes
-
 - `code-executor`: require `databaseMode=none`, an exact nine-capability Mission
   matrix with every capability denied, empty Task capabilities/scopes, and no
   approval requirement.
@@ -49,7 +47,6 @@ Provider validates the authorization and applies it; a fresh Validator verifies
 the closed evidence.
 
 ## Execution contract
-
 1. Read [references/runner-contract.md](references/runner-contract.md). For Full
    role handoffs, also read
    [references/role-protocol.md](references/role-protocol.md); for final A/B
@@ -83,6 +80,10 @@ the closed evidence.
 8. Build an immutable review package. Bind different Executor/Validator context
    IDs, the Validator invocation, and equal before/after tracked-product hashes
    before accepting a new-context read-only verdict.
+   Apply the evidence-led adversarial method in
+   [references/evidence-led-adversarial-review.md](references/evidence-led-adversarial-review.md):
+   actively try to falsify logic and architecture assumptions, but reject every
+   finding that lacks exact code evidence and a reproducible or causal path.
    A database Task must also carry the Provider-built, closed and hash-bound
    `databaseValidationEvidence`; code Tasks must carry no database evidence.
 9. Accept only a structured `PASS`, `RETRY`, `DEFERRED`, or `BLOCKED` verdict.
@@ -107,7 +108,6 @@ the closed evidence.
     code; the Provider refreshes the candidate against the new head.
 
 ## Rolling preparation and retry discipline
-
 Read [references/review-freeze-parallelism.md](references/review-freeze-parallelism.md)
 whenever one lane is under formal review. Freeze that review lane's evidence and
 Git bindings without turning the freeze into a run-wide development pause.

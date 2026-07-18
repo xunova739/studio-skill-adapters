@@ -70,7 +70,7 @@
 ### 个人本地工作台
 
 1. 完整重构套件安装到一个内容 hash 命名的非发现 bundle；Provider、数据库合同、Adapter、测试和文档都保留在 bundle 内。
-2. `global`、Codex 与 Claude 只发现 `1d-platform-dev`、`autonomous-studio`、`pm-spec` 和 `studio-runner` 四个正式入口，且都指向同一 bundle；旧递归 `studio` 不建立兼容入口。
+2. `global`、Codex 与 Claude 只发现 `1d-platform-dev`、`autonomous-studio`、`pm-spec`、`spec-to-contract` 和 `studio-runner` 五个正式入口，且都指向同一 bundle；旧递归 `studio` 不建立兼容入口。
 3. 旧公司母包只做同文件系统原子移动，进入非发现 archive；不复制、不上传、不读取输出其中的凭证值。
 4. Local Workspace Provider 把文档、Base、电子表格、云盘和消息分别路由到 `lark-doc`、`lark-base`、`lark-sheets`、`lark-drive` 与 `lark-im`，实际认证由 `lark-cli` 独占。
 5. Feishu 用户资源认证与 bot 消息能力分别验证：文档/Base/表格/云盘走 user，当前消息发送入口走 bot。任一能力缺少对应证据时单独 fail-closed；能力可用也不等于某次外部写已获授权。

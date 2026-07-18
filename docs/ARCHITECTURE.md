@@ -2,7 +2,7 @@
 
 ## 设计结论
 
-系统不再是一个承载所有流程的胖 Skill，而是“一个薄 Router、一个产品规格 Worker、一个显式 Runner、一个外部 Harness Provider、一个 project action engine，以及若干显式 Adapter”。
+系统不再是一个承载所有流程的胖 Skill，而是“一个薄 Router、一个产品规格 Worker、一个实施合同编译 Worker、一个显式 Runner、一个外部 Harness Provider、一个 project action engine，以及若干显式 Adapter”。
 
 ~~~mermaid
 flowchart LR
@@ -39,6 +39,7 @@ Router 选择动作，Runner 在每条 lane 只编排一个 Task，执行角色�
 |---|---|---|
 | autonomous-studio | inspect、artifact map、选择一个 action、校验显式权限、收口 | 安装 Hook、后台循环、复制 Worker 流程、自动 commit/push |
 | pm-spec | 从完整角色、上下游、数据语义、权限、状态、异常与补偿分析形成产品推荐和 PRD | 早期需求探索、技术选型、数据库表设计、机器 Task 合同或产品代码 |
+| spec-to-contract | 把已批准 PRD 和仓库事实编译为唯一机器 Task 源、DAG、写入 scope、验收和环境边界 | 产品决策、产品代码、runtime 状态、公司环境操作 |
 | action engine | canonical project state 的 CAS 写入与 action receipt | Story attempt/status/retry、长期设计正文 |
 | studio-runner | mission、单 Task、预算、review package、证据失效、提交计划 | 第二套 RunStore/EventLog/ReviewQueue |
 | Main Seat | 在显式有限授权内选择下一 Task、retry/defer/pause、请求批准或规划修订 | 产品代码、验收、merge、数据库批准/apply、安装、全局配置、凭证、Mission 扩张 |

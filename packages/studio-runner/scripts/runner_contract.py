@@ -1798,6 +1798,11 @@ def build_review_package(
             "isolatedContext": True,
             "productSourceReadOnly": True,
             "committed": False,
+            "reviewMode": "evidence-led-adversarial",
+            "fullAcceptanceSweep": True,
+            "architectureLogicSweep": True,
+            "confirmationBiasGuard": True,
+            "findingEvidenceRequired": True,
         },
     }
     package["validatorInvocationHash"] = _digest(
@@ -1907,8 +1912,15 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
         "isolatedContext": True,
         "productSourceReadOnly": True,
         "committed": False,
+        "reviewMode": "evidence-led-adversarial",
+        "fullAcceptanceSweep": True,
+        "architectureLogicSweep": True,
+        "confirmationBiasGuard": True,
+        "findingEvidenceRequired": True,
     }:
-        raise EvidenceError("validatorPolicy must require isolated read-only pre-commit review")
+        raise EvidenceError(
+            "validatorPolicy must require isolated evidence-led adversarial review"
+        )
     return deepcopy(dict(package_object))
 
 
@@ -1961,6 +1973,8 @@ def _validate_review_items(items: Any, package: Mapping[str, Any]) -> list[dict[
             "file",
             "line",
             "problem",
+            "codeEvidence",
+            "reproductionOrReasoning",
             "evidenceRefs",
             "fixDirection",
             "acceptanceCheck",
@@ -1968,7 +1982,13 @@ def _validate_review_items(items: Any, package: Mapping[str, Any]) -> list[dict[
         unknown = sorted(set(item_object) - allowed)
         if unknown:
             raise EvidenceError(f"reviewItems[{index}] contains unsupported fields: {unknown}")
-        for field in ("problem", "fixDirection", "acceptanceCheck"):
+        for field in (
+            "problem",
+            "codeEvidence",
+            "reproductionOrReasoning",
+            "fixDirection",
+            "acceptanceCheck",
+        ):
             _nonempty_string(item_object.get(field), f"reviewItems[{index}].{field}", EvidenceError)
         refs = _string_list(
             item_object.get("evidenceRefs"),
