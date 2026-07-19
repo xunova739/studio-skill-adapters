@@ -86,6 +86,18 @@
       "expectedRoute": "studio-runner"
     },
     {
+      "id": "trigger-runner-control-plane-contamination",
+      "kind": "trigger",
+      "prompt": "恢复 run-id RUN-123：Story 审核被 .omc 会话文件判定 scope 漂移，不要改 PRD 或重置 attempt，按正式 workspace 隔离规则恢复",
+      "expectedRoute": "studio-runner"
+    },
+    {
+      "id": "trigger-runner-shared-test-output-collision",
+      "kind": "trigger",
+      "prompt": "继续 run-id RUN-123：两个测试进程同时清理同一个 .test-build，停止资源冲突并保留已经通过的审核证据",
+      "expectedRoute": "studio-runner"
+    },
+    {
       "id": "trigger-runner-autonomous-run-id",
       "kind": "trigger",
       "prompt": "全自动执行 run-id RUN-900，按冻结 Mission 继续",

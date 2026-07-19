@@ -293,6 +293,24 @@ the exact changed paths and review items. Recovery therefore resumes known work
 instead of discarding the Validator's previous findings or guessing from a bare
 status string.
 
+Recovery also preserves monotonic attempt and invocation history. Pause,
+manual requeue, lease expiry, or a dead Validator never resets the previous
+attempts or relabels a later invocation as attempt 1. Preflight failures may be
+excluded from retry escalation, but remain durable diagnostic events.
+
+The Provider keeps its control plane and every mutable test derivative outside
+the formal product evidence surface. Provider-owned `.omc`/`.omx` session
+metadata, leases, logs, browser profiles, and transpiled test output do not
+authorize a product amendment. Candidate lanes never write the formal
+worktree; Validator input is immutable; each test invocation gets a unique
+output directory and resource lease. Concurrent commands may not share a
+deletable `.test-build`, browser profile, or port allocation.
+
+Skill text alone does not implement these guarantees. Provider conformance
+requires executable lease, receipt, isolation, monotonic-history, and recovery
+tests. Until those pass, status reports distinguish `contract updated` from
+`Provider implementation active` and never claim the failure class fixed.
+
 Provider-specific requeue, reconcile, inherit, or event commands stay behind
 the Provider adapter. The runner may validate a bridge request but does not
 persist it.

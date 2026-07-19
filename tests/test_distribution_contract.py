@@ -160,6 +160,15 @@ class DistributionContractTests(unittest.TestCase):
             "official Git-entry snapshot",
             "do not repeat already successful checks",
             "finalize receipt missing",
+            "Formal workspace and test isolation",
+            "invocation-specific",
+            "same `.test-build`",
+            "control-plane contamination",
+            "Monotonic attempt and invocation history",
+            "must not reset",
+            "Provider conformance gate",
+            "does not retrofit a running Provider",
+            "contract updated; Provider",
         ):
             self.assertIn(required, verdict_recovery)
 

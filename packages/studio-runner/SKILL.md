@@ -90,7 +90,7 @@ the closed evidence.
    Missing evidence, non-zero checks, mutable product access, prior commit, or
    any hash drift fails closed.
    Apply [the verdict-to-finalize recovery contract](references/verdict-finalize-recovery.md): persist
-   the verdict, forbid open-ended stdin, and recover dead leases without repeating unchanged work.
+   verdicts, forbid open-ended stdin, isolate control/test writes, preserve attempts, and recover dead leases without repeating unchanged work.
 10. Reconcile prior `passed`/`schema_verified` evidence only when definition,
     acceptance, ancestor commit, scope product, relevant contract sections, and
     zero-exit replayed checks all match. Existing code alone is never PASS.
