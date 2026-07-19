@@ -70,7 +70,7 @@
 ### 个人本地工作台
 
 1. 完整重构套件安装到一个内容 hash 命名的非发现 bundle；Provider、数据库合同、Adapter、测试和文档都保留在 bundle 内。
-2. `global`、Codex 与 Claude 只发现 `1d-platform-dev`、`autonomous-studio`、`pm-spec`、`spec-to-contract` 和 `studio-runner` 五个正式入口，且都指向同一 bundle；旧递归 `studio` 不建立兼容入口。
+2. `global`、Codex 与 Claude 只发现 `1d-platform-dev`、`autonomous-studio`、`demand-discovery`、`pm-spec`、`spec-to-contract` 和 `studio-runner` 六个正式入口，且都指向同一 bundle；旧递归 `studio` 不建立兼容入口。
 3. 旧公司母包只做同文件系统原子移动，进入非发现 archive；不复制、不上传、不读取输出其中的凭证值。
 4. Local Workspace Provider 把文档、Base、电子表格、云盘和消息分别路由到 `lark-doc`、`lark-base`、`lark-sheets`、`lark-drive` 与 `lark-im`，实际认证由 `lark-cli` 独占。
 5. Feishu 用户资源认证与 bot 消息能力分别验证：文档/Base/表格/云盘走 user，当前消息发送入口走 bot。任一能力缺少对应证据时单独 fail-closed；能力可用也不等于某次外部写已获授权。
@@ -92,7 +92,7 @@
 9. Runner 只把依赖满足的候选交给 Wave Scheduler；Provider 同时检查 scope、DB/RPC/type/provider/state/permission/outbox 等 semantic key 和资源锁。每条 lane 是一个独立 worktree/branch 上的完整 Builder→fresh Validator retry loop。
 10. candidate PASS 不能直接合并。唯一 Integration Queue 逐个合入 integration branch，每次重算 product/diff/semantic hash、重跑受影响检查；集成失败或 head 漂移会让其他旧 verdict 失效并回到 retry。
 
-用户日常与 Router、pm-spec 和 Runner 入口交互。pm-spec 负责产品定义阶段的全链路分析与推荐；Provider、Wave Scheduler、Merge Queue 和 Database Migration Provider 都是内部执行边界，不作为需要用户手工编排的 Skill 暴露。
+用户日常与 Router、demand-discovery、pm-spec 和 Runner 入口交互。demand-discovery 负责 PRD 前的需求澄清和业务事实收敛；pm-spec 负责产品定义阶段的全链路分析与 PRD；Provider、Wave Scheduler、Merge Queue 和 Database Migration Provider 都是内部执行边界，不作为需要用户手工编排的 Skill 暴露。
 
 ### 显式 bootstrap
 

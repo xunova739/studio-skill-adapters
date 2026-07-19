@@ -1,0 +1,7 @@
+interface:
+  display_name: "Demand Discovery"
+  short_description: "Clarify needs and converge business facts before PRD"
+  default_prompt: "Use $demand-discovery to clarify the business problem, actors, workflows, exceptions, and durable facts before handing the result to pm-spec."
+
+policy:
+  allow_implicit_invocation: true

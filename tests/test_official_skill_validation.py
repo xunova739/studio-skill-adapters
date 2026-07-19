@@ -14,6 +14,7 @@ VALIDATOR_RELATIVE_PATH = Path(
 SKILL_PACKAGES = (
     Path("packages/1d-platform-dev"),
     Path("packages/autonomous-studio"),
+    Path("packages/demand-discovery"),
     Path("packages/pm-spec"),
     Path("packages/spec-to-contract"),
     Path("packages/studio-runner"),

@@ -162,6 +162,11 @@ class ActionEngineTests(unittest.TestCase):
         )
         self.assertEqual(result, {"task-a": "invalidated", "task-b": "invalidated"})
 
+    def test_discovery_can_precede_product_specification(self) -> None:
+        self.assertIn("discover", self.module.ACTIONS)
+        self.assertIn("inspect", self.module.ACTION_PREDECESSORS["discover"])
+        self.assertIn("discover", self.module.ACTION_PREDECESSORS["specify"])
+
     def test_project_state_write_is_compare_and_swap(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

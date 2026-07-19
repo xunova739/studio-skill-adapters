@@ -24,7 +24,7 @@
 
 ## Skill 规范
 
-`test_official_skill_validation.py` 会把系统 skill-creator 的 `quick_validate.py` 作为机器门禁，分别校验五个 packages 子目录。脚本按 `OFFICIAL_SKILL_VALIDATOR`、`CODEX_HOME/skills/.system/skill-creator/scripts/quick_validate.py`、用户级 Codex 默认目录的顺序定位；找不到或任一包返回非零都直接失败，不允许 skip。五个包还必须通过 check_distribution，验证 name 唯一、目录名一致、入口不超过 200 行、相对引用闭合、无运行态或个人绝对路径。
+`test_official_skill_validation.py` 会把系统 skill-creator 的 `quick_validate.py` 作为机器门禁，分别校验六个 packages 子目录。脚本按 `OFFICIAL_SKILL_VALIDATOR`、`CODEX_HOME/skills/.system/skill-creator/scripts/quick_validate.py`、用户级 Codex 默认目录的顺序定位；找不到或任一包返回非零都直接失败，不允许 skip。六个包还必须通过 check_distribution，验证 name 唯一、目录名一致、入口不超过 200 行、相对引用闭合、无运行态或个人绝对路径。
 
 ## Eval
 

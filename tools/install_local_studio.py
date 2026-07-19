@@ -21,6 +21,7 @@ class LocalInstallError(RuntimeError):
 SKILL_NAMES = (
     "1d-platform-dev",
     "autonomous-studio",
+    "demand-discovery",
     "pm-spec",
     "spec-to-contract",
     "studio-runner",
@@ -147,7 +148,7 @@ def _validate_source(source_root: Path) -> str:
     if sorted(discovered) != expected:
         raise LocalInstallError(
             "Studio source must expose exactly 1d-platform-dev, autonomous-studio, "
-            "pm-spec, spec-to-contract, and studio-runner"
+            "demand-discovery, pm-spec, spec-to-contract, and studio-runner"
         )
     for name in SKILL_NAMES:
         if not (source_root / "packages" / name / "SKILL.md").is_file():
@@ -214,7 +215,13 @@ def plan_install(
         archive = None
 
     standalone_archives: Dict[str, str] = {}
-    for name in ("1d-platform-dev", "pm-spec", "spec-to-contract", "studio-runner"):
+    for name in (
+        "1d-platform-dev",
+        "demand-discovery",
+        "pm-spec",
+        "spec-to-contract",
+        "studio-runner",
+    ):
         entry = global_root / name
         if _exists(entry) and not (
             _same_link(entry, desired[name])

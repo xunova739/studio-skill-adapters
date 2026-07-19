@@ -20,6 +20,7 @@ class DistributionContractTests(unittest.TestCase):
             [
                 "1d-platform-dev",
                 "autonomous-studio",
+                "demand-discovery",
                 "pm-spec",
                 "spec-to-contract",
                 "studio-runner",
@@ -31,6 +32,7 @@ class DistributionContractTests(unittest.TestCase):
         for name in (
             "1d-platform-dev",
             "autonomous-studio",
+            "demand-discovery",
             "pm-spec",
             "spec-to-contract",
             "studio-runner",
@@ -65,6 +67,7 @@ class DistributionContractTests(unittest.TestCase):
             "长表单",
             "双层草稿",
             "pm-spec",
+            "demand-discovery",
         ):
             self.assertIn(required, router)
         for required in (

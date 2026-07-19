@@ -37,7 +37,18 @@ or external integration. The card states:
 This card narrows the repair. It is not a full PRD and must not create a second
 product authority.
 
-## 3. Full PM Spec
+## 3. Demand discovery
+
+Route to `demand-discovery` before writing a PRD when the problem, target user,
+responsibility, success result, workflow boundary, exception handling, business
+object grain, or durable facts are unresolved. Questions such as whether many
+tables should merge or split belong here first: table count and UI shape are not
+product facts.
+
+The output is a discovery brief with decisions, unknowns, business-fact cards,
+and handoff readiness. It is not a PRD, physical schema, or implementation plan.
+
+## 4. Full PM Spec
 
 Route to `pm-spec` when the request introduces or changes product behavior,
 role responsibility, workflow order, product-data semantics, lifecycle states,
@@ -50,6 +61,7 @@ upstream/downstream nodes need coordinated product decisions.
 Reclassify immediately when repository tracing contradicts the initial claim.
 A Lite task becomes Standard before editing when it needs a second business
 module or any boundary change. A Mini Spec becomes a full PM Spec when the
-repair requires a new product decision. Do not preserve a lighter label by
+repair requires a new product decision whose business facts are already clear;
+otherwise route through demand discovery first. Do not preserve a lighter label by
 hiding files, bypassing shared code, or treating a contract change as an
 implementation detail.

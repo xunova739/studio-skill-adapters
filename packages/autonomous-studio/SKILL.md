@@ -48,6 +48,7 @@ project-status database.
 | Action | Owner |
 |---|---|
 | `inspect` | This Router; read-only |
+| `discover` | `demand-discovery`; clarify the problem, workflow, and business facts before PRD |
 | `specify` | `pm-spec`; full-chain product decision and PRD Worker |
 | `research` | Existing Researcher capability |
 | `plan` | `spec-to-contract` for an approved PRD; otherwise the existing Planner |
@@ -64,6 +65,10 @@ project-status database.
 Keep these capabilities independent; route to them instead of copying their
 procedures into this Router:
 
+- Route unclear problem ownership, user goals, workflow boundaries, exceptions,
+  business-fact modeling, or table convergence to `demand-discovery`. It produces
+  a discovery brief, not a PRD or physical database design. Once the material
+  business ambiguities are resolved, hand the brief to `pm-spec`.
 - Route repository/system mapping to `agents-map`. It must reconcile existing
   source, Migrations, SQL/RLS/RPC tests, build configuration, and authority
   documents before using task status; `pending` is not evidence that code is absent.

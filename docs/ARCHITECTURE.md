@@ -2,12 +2,14 @@
 
 ## 设计结论
 
-系统不再是一个承载所有流程的胖 Skill，而是“一个薄 Router、一个产品规格 Worker、一个实施合同编译 Worker、一个显式 Runner、一个外部 Harness Provider、一个 project action engine，以及若干显式 Adapter”。
+系统不再是一个承载所有流程的胖 Skill，而是“一个薄 Router、一个需求发现 Worker、一个产品规格 Worker、一个实施合同编译 Worker、一个显式 Runner、一个外部 Harness Provider、一个 project action engine，以及若干显式 Adapter”。
 
 ~~~mermaid
 flowchart LR
     U["用户请求"] --> R["autonomous-studio Router"]
     R --> A["单一 action engine"]
+    A --> DD["demand-discovery 需求发现 Worker"]
+    DD --> PM["pm-spec 产品规格 Worker"]
     A --> PM["pm-spec 产品规格 Worker"]
     PM --> PR["PRD Review Provider"]
     PR --> BR["浏览器批注 / 版本对比"]
@@ -36,13 +38,14 @@ flowchart LR
 
 Router 选择动作，Runner 在每条 lane 只编排一个 Task，执行角色只能领取与自身权限一致的 Task，Provider 独占单次 run 状态，Validator 给出绑定证据。Code Executor、Database Schema Executor 与 Validator 彼此分离；Database Migration Provider 是唯一允许接触外部环境授权数据库连接的执行面。本地实现不连接真实外部数据库，也不读取凭证。个人文档/协作和代码托管通过独立 Local Workspace Provider 路由，不进入 Router。
 
-Router 在实施前还执行变更深度分流：业务边界不变、同一模块 1-3 个文件的明确 Bug 走 Lite；触及权限、状态、数据事实或上下游的 Bug 走 Standard + Mini Spec；新增或改变产品口径才交给完整 PM Spec。追踪到更大影响面时必须升级，不能用少写文件的方式伪装成 Lite。
+Router 在实施前还执行变更深度分流：业务边界不变、同一模块 1-3 个文件的明确 Bug 走 Lite；触及权限、状态、数据事实或上下游的 Bug 走 Standard + Mini Spec；问题、责任、流程或业务事实不清时先交给 demand-discovery；已收敛的新产品口径再交给完整 PM Spec。追踪到更大影响面时必须升级，不能用少写文件的方式伪装成 Lite。
 
 ## 组件边界
 
 | 组件 | 负责 | 明确不负责 |
 |---|---|---|
 | autonomous-studio | inspect、artifact map、选择一个 action、校验显式权限、收口 | 安装 Hook、后台循环、复制 Worker 流程、自动 commit/push |
+| demand-discovery | 在 PRD 前澄清问题、目标、角色、流程、异常、业务事实与表收敛约束 | 编写 PRD、物理表/RPC/RLS 设计、实施合同或产品代码 |
 | pm-spec | 从完整角色、上下游、数据语义、权限、状态、异常与补偿分析形成产品推荐和 PRD | 早期需求探索、技术选型、数据库表设计、机器 Task 合同或产品代码 |
 | PRD Review Provider | 显式激活一轮只读 HTML 投影、选文批注、结构化回写、版本对比、不可覆盖归档与 hash 绑定完成事件 | 修改 canonical Markdown、决定产品口径、替代 pm-spec、默认公网暴露或伪造 Agent 已接管 |
 | spec-to-contract | 把已批准 PRD 和仓库事实编译为唯一机器 Task 源、DAG、写入 scope、验收和环境边界 | 产品决策、产品代码、runtime 状态、公司环境操作 |
@@ -97,6 +100,7 @@ Router 每次只返回以下之一：
 - bootstrap-context
 - bootstrap-full
 - configure-agent-center
+- discover
 - specify
 - research
 - plan
@@ -149,7 +153,7 @@ Runner 从依赖已满足的 Task 中提出 Wave；Provider 的 planning-only sc
 
 Coordinator 的唯一 Integration Queue 按 DAG 顺序把候选分支逐个集成到一个 integration branch。Queue 保存并在每次读取时复验完整 lane plan 与 candidate evidence 快照，不能只复制一个 PASS 字符串或单个 verdict hash。fresh candidate PASS 前禁止提交；PASS 后只有独立 Git 授权可以生成与被审查 tree 完全一致的 branch-local transport commit。该 commit 只是运输载体，集成时不得直接生成正式产品 commit，必须重新计算 integration head、product/diff/semantic/affected-scope hash，重跑受影响检查并交给 fresh integration Validator。非零结果立即 retry/stop；head 或 base 变化使旧 verdict 失效但不丢候选代码。正式 finalize 会生成 hash-bound `integration_head_advanced` 事件：直接文件或语义冲突为红色，必须做 merge audit；明确下游影响为黄色，重跑完整 Story 矩阵和受影响回归；无声明影响为绿色，只需换绑最新 HEAD、重放聚焦检查。三类都必须用 fresh candidate Validator 重新入队；Git hook 只能唤醒 Provider，不能修改正式状态。第一次 retry 要修全部 review items 并横扫同类问题；连续第二次 retry 必须先做根因审计并重建完整 acceptance matrix，Validator 每轮都检查全部 AC，不允许逐项早退。当前 Wave Scheduler 仍只产出 hash-bound plan/schema/fixture，`runnable=false`，不会创建真实 worktree 或合并 Git。新增的 `studio-safe-runtime` 已能在项目级 runtime 目录执行确定性的 create/status/heartbeat/pause/resume/stop/recover/complete 状态生命周期，并能用 hash-bound fixture 进程证明调用边界；由于 production Agent Adapter 仍为 `unconfigured`，它不会启动真实 Builder/Validator。这两个能力不能混报。GitHub 只是一条显式发布路由，本地 worktree/branch 不依赖远端。
 
-对用户而言，Router 决定阶段；需求进入产品定义后由 pm-spec 先形成全链路推荐与 PRD，再由 spec-to-contract 编译实施合同；Runner 选择 Task/Wave，Provider 在内部准备隔离上下文和 worktree，Database Migration Provider 执行受限 Schema 动作，Validator 独立验收。Provider 是内部 Adapter/运行边界，不是用户日常需要手动调用的 Skill。
+对用户而言，Router 决定阶段；需求尚未收敛时由 demand-discovery 形成发现摘要和业务事实，再由 pm-spec 形成全链路推荐与 PRD，最后由 spec-to-contract 编译实施合同；Runner 选择 Task/Wave，Provider 在内部准备隔离上下文和 worktree，Database Migration Provider 执行受限 Schema 动作，Validator 独立验收。Provider 是内部 Adapter/运行边界，不是用户日常需要手动调用的 Skill。
 
 ### 执行角色合同
 

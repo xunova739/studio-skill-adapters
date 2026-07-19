@@ -35,7 +35,8 @@ reclassify before editing.
 | Action | Minimum prerequisite | Handoff |
 |---|---|---|
 | `inspect` | None | Router, read-only |
-| `specify` | Explicit request | Planner |
+| `discover` | Explicit request or unresolved business boundary | `demand-discovery` |
+| `specify` | Explicit PRD request or completed discovery brief | `pm-spec` |
 | `research` | Approved research-question ID | Researcher |
 | `plan` | Explicit request and authoritative spec | Planner |
 | `prepare-change` | One Task-ID | Coordinator |

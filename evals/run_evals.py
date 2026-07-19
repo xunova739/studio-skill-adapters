@@ -27,6 +27,12 @@ ROUTER_PATTERNS = (
     re.compile(r"(?:what stage|what.*next action)", re.IGNORECASE),
     re.compile(r"(?:开启|进入|使用).*(?:自动模式|自主模式)"),
 )
+DEMAND_DISCOVERY_PATTERNS = (
+    re.compile(r"(?:需求还没想清楚|先.*聊清.*需求|先.*问清楚)"),
+    re.compile(r"(?:业务流程|业务事实).*(?:推导|收敛|数据对象|表)"),
+    re.compile(r"(?:表太多|多少张表|表.*(?:合并|拆分|收敛)|(?:页面|状态).*一张表)"),
+    re.compile(r"(?:clarify|discover).*(?:requirements|business facts|workflow)", re.IGNORECASE),
+)
 PM_SPEC_PATTERNS = (
     re.compile(r"(?:写|编写|完善|修改|评审|梳理|输出).*(?:PRD|产品需求|需求文档|产品规格|功能方案)", re.IGNORECASE),
     re.compile(r"(?:PRD|产品需求|需求文档|产品规格).*(?:推荐方案|上下游|异常|权限|数据)", re.IGNORECASE),
@@ -66,6 +72,8 @@ def route_prompt(prompt: str) -> str:
         return "1d-platform-dev"
     if any(pattern.search(prompt) for pattern in SPEC_TO_CONTRACT_PATTERNS):
         return "spec-to-contract"
+    if any(pattern.search(prompt) for pattern in DEMAND_DISCOVERY_PATTERNS):
+        return "demand-discovery"
     if any(pattern.search(prompt) for pattern in PM_SPEC_PATTERNS):
         return "pm-spec"
     if any(pattern.search(prompt) for pattern in ROUTER_PATTERNS):

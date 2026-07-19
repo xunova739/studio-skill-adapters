@@ -19,6 +19,7 @@ class LocalSkillInstallTests(unittest.TestCase):
         for name in (
             "1d-platform-dev",
             "autonomous-studio",
+            "demand-discovery",
             "pm-spec",
             "spec-to-contract",
             "studio-runner",
@@ -74,6 +75,7 @@ class LocalSkillInstallTests(unittest.TestCase):
             self.assertFalse((bundle / "dist").exists())
             self.assertTrue((hub / "global/autonomous-studio").is_symlink())
             self.assertTrue((hub / "global/1d-platform-dev").is_symlink())
+            self.assertTrue((hub / "global/demand-discovery").is_symlink())
             self.assertTrue((hub / "global/pm-spec").is_symlink())
             self.assertTrue((hub / "global/spec-to-contract").is_symlink())
             self.assertTrue((hub / "global/studio-runner").is_symlink())
@@ -84,6 +86,10 @@ class LocalSkillInstallTests(unittest.TestCase):
             self.assertEqual(
                 (hub / "global/1d-platform-dev").resolve(),
                 (bundle / "packages/1d-platform-dev").resolve(),
+            )
+            self.assertEqual(
+                (hub / "global/demand-discovery").resolve(),
+                (bundle / "packages/demand-discovery").resolve(),
             )
             self.assertEqual(
                 (hub / "global/pm-spec").resolve(),
@@ -105,6 +111,10 @@ class LocalSkillInstallTests(unittest.TestCase):
                 self.assertEqual(
                     (client / "autonomous-studio").resolve(),
                     (bundle / "packages/autonomous-studio").resolve(),
+                )
+                self.assertEqual(
+                    (client / "demand-discovery").resolve(),
+                    (bundle / "packages/demand-discovery").resolve(),
                 )
                 self.assertEqual(
                     (client / "pm-spec").resolve(),
@@ -175,6 +185,21 @@ class LocalSkillInstallTests(unittest.TestCase):
                 (hub / "global/spec-to-contract").resolve(),
                 (Path(result["bundleRoot"]) / "packages/spec-to-contract").resolve(),
             )
+
+    def test_unexpected_standalone_demand_discovery_blocks_switch(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = self.source_fixture(root)
+            hub, codex, claude = root / "hub", root / "codex", root / "claude"
+            self.legacy_fixture(hub, codex, claude)
+            standalone = hub / "global/demand-discovery"
+            standalone.mkdir(parents=True)
+            (standalone / "SKILL.md").write_text("standalone\n", encoding="utf-8")
+
+            with self.assertRaises(self.module.LocalInstallError):
+                self.module.plan_install(
+                    source, hub, [codex, claude], explicit=True
+                )
 
     def test_new_content_hash_repoints_links_without_archiving_prior_local_bundle(self) -> None:
         with TemporaryDirectory() as tmp:

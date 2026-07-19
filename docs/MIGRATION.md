@@ -21,7 +21,7 @@
 1. 用 `tools/install_local_studio.py` 对清洁重构根做 preview，确认可分发文件中恰好只有两个 `SKILL.md` 入口。
 2. 把完整清洁根复制到 `skills-hub/bundles/autonomous-studio-local-<content-hash>`；不复制 `.git`、`dist`、runtime、`.codex`、`.DS_Store`、env 或临时文件。
 3. 将旧实体母目录直接移动到 `skills-hub/archive/`，archive 权限收紧且不在 Skill 发现路径；不复制其中内容，也不加入 Git。
-4. `skills-hub/global` 只建立 `1d-platform-dev`、`autonomous-studio`、`pm-spec`、`spec-to-contract` 与 `studio-runner` 五个链接；Codex 和 Claude 两端分别链接这五个 global 入口。已有独立 `spec-to-contract` 先原样移动到非发现 archive，再由内容寻址 bundle 接管，失败时复位。
+4. `skills-hub/global` 只建立 `1d-platform-dev`、`autonomous-studio`、`demand-discovery`、`pm-spec`、`spec-to-contract` 与 `studio-runner` 六个链接；Codex 和 Claude 两端分别链接这六个 global 入口。已有独立 `spec-to-contract` 先原样移动到非发现 archive，再由内容寻址 bundle 接管，失败时复位。
 5. 不建立 `studio` 兼容链接。若发现已有同名入口或未知目标链接，切换 fail-closed。
 6. 用 Local Workspace Provider 写入 bundle 内的本机 profile：飞书 user 资源会话与 bot 消息能力分别记录，GitHub 绑定 `xunova739/studio-skill-adapters`；消息能力缺少既往成功或新鲜回执时保持阻断。
 7. 安装失败只回滚本次创建的链接/bundle，并把刚移动且未变化的旧目录复位；不删除用户后续修改。

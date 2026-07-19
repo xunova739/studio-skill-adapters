@@ -10,7 +10,7 @@ description: >-
 
 ## 固定边界
 
-- 只消费已经确认、Approved 或由用户明确指定为当前版本的 PRD；需求仍含业务歧义时退回 `pm-spec`，不猜口径。
+- 只消费已经确认、Approved 或由用户明确指定为当前版本的 PRD；问题、角色、流程或业务事实尚未收敛时退回 `demand-discovery`，已收敛但 PRD 仍缺产品决策时退回 `pm-spec`，不猜口径。
 - 先读取项目已有的 `AGENTS.md`、artifact map、PRD、架构、数据、权限、测试和任务权威；不得创建第二套可编辑 PRD 或任务账本。
 - 一个任务只允许一个执行角色和一个环境模式。数据库 Schema 变更与普通代码实现必须拆开。
 - `scopeFiles` 只冻结写入边界，不限制只读理解范围。Builder 和 Validator

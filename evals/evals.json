@@ -14,6 +14,18 @@
       "expectedRoute": "autonomous-studio"
     },
     {
+      "id": "trigger-demand-discovery-table-convergence",
+      "kind": "trigger",
+      "prompt": "我有 40 多张表，先从业务流程推导数据对象，看看表怎么收敛",
+      "expectedRoute": "demand-discovery"
+    },
+    {
+      "id": "trigger-demand-discovery-unclear-ownership",
+      "kind": "trigger",
+      "prompt": "需求还没想清楚，请先问清楚供应商和 HR 谁负责",
+      "expectedRoute": "demand-discovery"
+    },
+    {
       "id": "trigger-pm-spec-b2b-chain",
       "kind": "trigger",
       "prompt": "完善这个 B 端审批 PRD，先讲清数据库事实、上下游、权限和异常，再给推荐方案",

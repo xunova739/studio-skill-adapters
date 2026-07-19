@@ -1,0 +1,20 @@
+{
+  "skill_name": "demand-discovery",
+  "cases": [
+    {
+      "id": "recruiting-table-convergence",
+      "prompt": "我的招聘 SaaS 有 40 多张表和 20 多种状态，先和我聊清业务流程，再判断表是否需要收敛。",
+      "expected_output": "先澄清目标、角色、主流程、异常和业务事实，不用表数量直接判断架构。"
+    },
+    {
+      "id": "reject-page-per-table",
+      "prompt": "是不是每个页面或每个状态都应该对应一张表？",
+      "expected_output": "明确否定一一对应，用粒度、生命周期、历史、权限和关系判断合并或拆分。"
+    },
+    {
+      "id": "handoff-not-prd",
+      "prompt": "我还不确定供应商推荐和 HR 审核谁对结果负责，请先问清楚。",
+      "expected_output": "每轮询问一个会改变责任边界的问题，只产出需求发现摘要，未收敛前不写 PRD。"
+    }
+  ]
+}
