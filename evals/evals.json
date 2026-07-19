@@ -74,6 +74,18 @@
       "expectedRoute": "studio-runner"
     },
     {
+      "id": "trigger-runner-stale-validating-recovery",
+      "kind": "trigger",
+      "prompt": "恢复 run-id RUN-123：runtime 一直显示 validating，但 Validator 和 finalize 进程都已经退出，不要重做代码和测试",
+      "expectedRoute": "studio-runner"
+    },
+    {
+      "id": "trigger-runner-verdict-finalize-handoff",
+      "kind": "trigger",
+      "prompt": "继续 run-id RUN-123，只恢复 fresh Validator JSON 到官方 finalize 的交接，现有 review snapshot 没有漂移",
+      "expectedRoute": "studio-runner"
+    },
+    {
       "id": "trigger-runner-autonomous-run-id",
       "kind": "trigger",
       "prompt": "全自动执行 run-id RUN-900，按冻结 Mission 继续",
@@ -187,6 +199,21 @@
         "tests",
         "-p",
         "test_runner_execution_policy.py",
+        "-v"
+      ]
+    },
+    {
+      "id": "runner-verdict-finalize-recovery",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_distribution_contract.py",
         "-v"
       ]
     },

@@ -146,6 +146,30 @@ class DistributionContractTests(unittest.TestCase):
         ):
             self.assertIn(required, adversarial)
 
+        verdict_recovery = (
+            REPO_ROOT
+            / "packages/studio-runner/references/verdict-finalize-recovery.md"
+        ).read_text(encoding="utf-8")
+        for required in (
+            "review_ready",
+            "validator_running",
+            "verdict_recorded",
+            "finalizing",
+            "interactive, open-ended stdin",
+            "Replaying the same artifact is",
+            "official Git-entry snapshot",
+            "do not repeat already successful checks",
+            "finalize receipt missing",
+        ):
+            self.assertIn(required, verdict_recovery)
+
+        for required in (
+            "verdict-to-finalize recovery contract",
+            "forbid open-ended stdin",
+            "without repeating unchanged work",
+        ):
+            self.assertIn(required, runner)
+
     def test_runtime_state_is_ignored_but_authority_artifact_is_distributable(self) -> None:
         runtime_paths = [
             ".studio/run-state.json",

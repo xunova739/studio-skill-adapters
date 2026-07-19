@@ -274,6 +274,20 @@ Interrupted `building` or `validating` work becomes `deferred` only if both
 expected Git HEAD and scope still match. Any drift becomes `paused`; never infer
 that partial work passed. Other stable statuses remain unchanged.
 
+The broad runtime status is not sufficient to recover the Validator/finalizer
+handoff. Apply [the verdict-to-finalize recovery contract](verdict-finalize-recovery.md).
+The Provider must distinguish `review_ready`, `validator_running`,
+`verdict_recorded`, and `finalizing` using durable receipts and finite leases.
+A dead Validator with no verdict returns to `review_ready`; a recorded verdict
+with no terminal finalize receipt returns to `verdict_recorded`. Finalization
+must consume a persisted verdict artifact or closed pipe, never interactive
+open-ended stdin. Replaying the same bound verdict is idempotent.
+
+When the official Git-entry snapshot and every frozen binding still match, a
+verdict-transport or finalize failure does not invalidate Builder work or
+successful checks. Resume only the missing stage. Binding drift still fails
+closed and follows normal package invalidation.
+
 The recovery envelope binds expected/current HEAD and scope hashes and preserves
 the exact changed paths and review items. Recovery therefore resumes known work
 instead of discarding the Validator's previous findings or guessing from a bare
