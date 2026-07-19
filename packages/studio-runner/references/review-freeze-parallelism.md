@@ -29,6 +29,25 @@ authority to create the prepared lane's candidate branch/commit. Recompute every
 binding and use a fresh Validator; no review evidence created before rebinding
 can prove the committed candidate.
 
+The finalize boundary also drives candidate refresh. The official finalize
+receipt, not `post-commit` or another Git hook, emits
+`integration_head_advanced`. The Provider compares the event's changed paths,
+semantic conflict keys, and downstream Task IDs with every queued candidate:
+
+- green: no declared effect; rebind to current HEAD, replay focused checks, and
+  obtain a fresh candidate Validator;
+- yellow: indirect/downstream effect; rerun the complete acceptance matrix and
+  affected regressions before a fresh candidate Validator;
+- red: overlapping scope or semantic contract; perform a merge audit, then the
+  complete matrix, affected regressions, and a fresh candidate Validator.
+
+All three levels preserve the worktree and candidate code while invalidating
+the old PASS. A refreshed candidate can re-enter the Integration Queue only
+when its verdict binds the latest base/integration HEAD and the unchanged Task,
+scope, acceptance, checks, semantic, lane, and Wave evidence. If those frozen
+Story bindings changed, rebuild the candidate contract instead of force-reusing
+the prior verdict.
+
 If no pre-existing conflict-free worktree exists, keep the formal review intact.
 Use the vacant capacity for bounded read-only preparation and report the missing
 safe write surface; do not edit the reviewed worktree or create Git references

@@ -3,6 +3,9 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from module_loader import load_module
@@ -90,6 +93,24 @@ class WaveSchedulerTests(unittest.TestCase):
         }
         values.update(overrides)
         return self.module.make_candidate_verdict(lane, **values)
+
+    def head_event(self, **overrides: object) -> dict:
+        values = {
+            "event_id": "head-event:001",
+            "run_id": "run:001",
+            "integration_branch": "studio/integration",
+            "finalized_task_id": "RA-001",
+            "previous_base_head_hash": "a" * 64,
+            "previous_integration_head_hash": "b" * 64,
+            "current_base_head_hash": "f" * 64,
+            "current_integration_head_hash": "f" * 64,
+            "changed_paths": [],
+            "semantic_conflict_keys": [],
+            "affected_task_ids": [],
+            "official_finalize_receipt_hash": "9" * 64,
+        }
+        values.update(overrides)
+        return self.module.build_integration_head_advanced_event(**values)
 
     def test_lane_defaults_stability_gate_and_hard_caps(self) -> None:
         minimal = self.policy()
@@ -665,6 +686,206 @@ class WaveSchedulerTests(unittest.TestCase):
         self.assertTrue(invalidated["entries"][0]["retryRequired"])
         self.assertEqual(invalidated["status"], "retry")
 
+    def test_integration_head_event_green_refresh_preserves_code_and_requeues(self) -> None:
+        wave = self.select(
+            [self.task("RA-001", "src/a"), self.task("RA-002", "src/b")],
+            {"RA-001": "ready", "RA-002": "ready"},
+        )
+        queue = self.module.create_merge_queue(
+            wave, [self.verdict(lane, wave) for lane in wave["lanes"]]
+        )
+        old_candidate = copy.deepcopy(queue["entries"][1]["candidateVerdict"])
+        applied = self.module.apply_integration_head_advanced_event(
+            queue, self.head_event(changed_paths=["src/a/result.ts"])
+        )
+        updated = applied["queue"]
+        wakeup = applied["refreshPlan"]["wakeups"][0]
+        self.assertEqual(updated["entries"][0]["state"], "integrated")
+        self.assertEqual(updated["entries"][1]["state"], "invalidated")
+        self.assertEqual(updated["entries"][1]["candidateVerdict"], old_candidate)
+        self.assertIsNone(updated["entries"][1]["postMergeHashes"])
+        self.assertIsNone(updated["entries"][1]["focusedRevalidation"])
+        self.assertFalse(updated["stop"])
+        self.assertEqual(wakeup["impactLevel"], "green")
+        self.assertEqual(wakeup["refreshAction"], "fast-refresh")
+        self.assertTrue(wakeup["preserveCandidateCode"])
+        self.assertFalse(wakeup["oldCandidateVerdictValid"])
+
+        refreshed_verdict = self.verdict(
+            wave["lanes"][1],
+            wave,
+            baseHeadHash="f" * 64,
+            integrationHeadHash="f" * 64,
+            productHash="1" * 64,
+            diffHash="2" * 64,
+            validatorContextPlanHash="3" * 64,
+            validatorDeliveryReceiptHash="4" * 64,
+            validatorHashGateReceiptHash="5" * 64,
+        )
+        requeued = self.module.record_refreshed_candidate(
+            updated, applied["refreshPlan"], refreshed_verdict
+        )
+        self.assertEqual(requeued["entries"][1]["state"], "queued")
+        self.assertFalse(requeued["entries"][1]["retryRequired"])
+        self.assertEqual(requeued["entries"][1]["verdictBaseHeadHash"], "f" * 64)
+        self.assertEqual(
+            requeued["entries"][1]["verdictIntegrationHeadHash"], "f" * 64
+        )
+        self.assertEqual(requeued["status"], "ready")
+
+    def test_integration_head_event_yellow_and_red_impact_levels(self) -> None:
+        yellow_wave = self.select(
+            [self.task("RA-001", "src/a"), self.task("RA-002", "src/b")],
+            {"RA-001": "ready", "RA-002": "ready"},
+        )
+        yellow_queue = self.module.create_merge_queue(
+            yellow_wave,
+            [self.verdict(lane, yellow_wave) for lane in yellow_wave["lanes"]],
+        )
+        yellow = self.module.apply_integration_head_advanced_event(
+            yellow_queue,
+            self.head_event(
+                changed_paths=["src/a/result.ts"], affected_task_ids=["RA-002"]
+            ),
+        )["refreshPlan"]["wakeups"][0]
+        self.assertEqual(yellow["impactLevel"], "yellow")
+        self.assertEqual(yellow["refreshAction"], "full-story-refresh")
+        self.assertIn("complete-acceptance-matrix", yellow["requiredChecks"])
+
+        red_wave = self.select(
+            [
+                self.task("RA-001", "src/a"),
+                self.task(
+                    "RA-002",
+                    "src/b",
+                    semanticConflictKeys=["shared-type:Candidate"],
+                ),
+            ],
+            {"RA-001": "ready", "RA-002": "ready"},
+        )
+        red_queue = self.module.create_merge_queue(
+            red_wave, [self.verdict(lane, red_wave) for lane in red_wave["lanes"]]
+        )
+        red = self.module.apply_integration_head_advanced_event(
+            red_queue,
+            self.head_event(
+                changed_paths=["src/b/model.ts"],
+                semantic_conflict_keys=["shared-type:Candidate"],
+                affected_task_ids=["RA-002"],
+            ),
+        )["refreshPlan"]["wakeups"][0]
+        self.assertEqual(red["impactLevel"], "red")
+        self.assertEqual(red["refreshAction"], "merge-audit")
+        self.assertEqual(red["matchingPaths"], ["src/b/model.ts"])
+        self.assertEqual(
+            red["matchingSemanticConflictKeys"], ["shared-type:Candidate"]
+        )
+
+    def test_integration_head_event_rejects_hook_authority_hash_and_unrelated_head(self) -> None:
+        wave = self.select(
+            [self.task("RA-001", "src/a"), self.task("RA-002", "src/b")],
+            {"RA-001": "ready", "RA-002": "ready"},
+        )
+        queue = self.module.create_merge_queue(
+            wave, [self.verdict(lane, wave) for lane in wave["lanes"]]
+        )
+        event = self.head_event()
+        forged_hook = copy.deepcopy(event)
+        forged_hook["source"] = "git-hook"
+        forged_hook["gitHookAuthority"] = True
+        forged_hook["eventHash"] = self.module.compute_integration_head_event_hash(
+            forged_hook
+        )
+        with self.assertRaisesRegex(
+            self.module.WaveSchedulerError, "official finalized review"
+        ):
+            self.module.apply_integration_head_advanced_event(queue, forged_hook)
+
+        tampered = copy.deepcopy(event)
+        tampered["affectedTaskIds"] = ["RA-002"]
+        with self.assertRaisesRegex(self.module.WaveSchedulerError, "event hash"):
+            self.module.apply_integration_head_advanced_event(queue, tampered)
+
+        unrelated = self.head_event(
+            previous_base_head_hash="6" * 64,
+            previous_integration_head_hash="7" * 64,
+        )
+        with self.assertRaisesRegex(self.module.WaveSchedulerError, "unrelated"):
+            self.module.apply_integration_head_advanced_event(queue, unrelated)
+
+    def test_refreshed_candidate_requires_current_plan_and_current_heads(self) -> None:
+        wave = self.select(
+            [self.task("RA-001", "src/a"), self.task("RA-002", "src/b")],
+            {"RA-001": "ready", "RA-002": "ready"},
+        )
+        queue = self.module.create_merge_queue(
+            wave, [self.verdict(lane, wave) for lane in wave["lanes"]]
+        )
+        applied = self.module.apply_integration_head_advanced_event(
+            queue, self.head_event()
+        )
+        stale_verdict = self.verdict(wave["lanes"][1], wave)
+        with self.assertRaises(self.module.WaveSchedulerError):
+            self.module.record_refreshed_candidate(
+                applied["queue"], applied["refreshPlan"], stale_verdict
+            )
+
+        stale_plan = copy.deepcopy(applied["refreshPlan"])
+        stale_plan["queueHash"] = "8" * 64
+        stale_plan["planHash"] = self.module.compute_candidate_refresh_plan_hash(
+            stale_plan
+        )
+        current_verdict = self.verdict(
+            wave["lanes"][1],
+            wave,
+            baseHeadHash="f" * 64,
+            integrationHeadHash="f" * 64,
+        )
+        with self.assertRaisesRegex(self.module.WaveSchedulerError, "stale"):
+            self.module.record_refreshed_candidate(
+                applied["queue"], stale_plan, current_verdict
+            )
+
+    def test_integration_head_event_cli_is_read_only_and_renders_apply_projection(self) -> None:
+        wave = self.select(
+            [self.task("RA-001", "src/a"), self.task("RA-002", "src/b")],
+            {"RA-001": "ready", "RA-002": "ready"},
+        )
+        queue = self.module.create_merge_queue(
+            wave, [self.verdict(lane, wave) for lane in wave["lanes"]]
+        )
+        event = self.head_event(affected_task_ids=["RA-002"])
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            queue_path = root / "queue.json"
+            event_path = root / "event.json"
+            queue_path.write_text(json.dumps(queue), encoding="utf-8")
+            event_path.write_text(json.dumps(event), encoding="utf-8")
+            before_queue = queue_path.read_bytes()
+            before_event = event_path.read_bytes()
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    "integrations/ralph-harness/scripts/integration_head_event.py",
+                    "--queue",
+                    str(queue_path),
+                    "--event",
+                    str(event_path),
+                    "--mode",
+                    "apply",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            rendered = json.loads(completed.stdout)
+            self.assertEqual(
+                rendered["refreshPlan"]["wakeups"][0]["impactLevel"], "yellow"
+            )
+            self.assertEqual(queue_path.read_bytes(), before_queue)
+            self.assertEqual(event_path.read_bytes(), before_event)
+
     def test_contract_and_schemas_are_planning_only(self) -> None:
         root = Path("integrations/ralph-harness")
         contract = json.loads((root / "wave-scheduler-contract.json").read_text(encoding="utf-8"))
@@ -674,6 +895,16 @@ class WaveSchedulerTests(unittest.TestCase):
         )
         queue_schema = json.loads(
             (root / "schemas/merge-queue.schema.json").read_text(encoding="utf-8")
+        )
+        head_event_schema = json.loads(
+            (root / "schemas/integration-head-event.schema.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        refresh_plan_schema = json.loads(
+            (root / "schemas/candidate-refresh-plan.schema.json").read_text(
+                encoding="utf-8"
+            )
         )
         self.assertEqual(contract["providerRunResume"], "blocked")
         self.assertEqual(contract["sideEffects"], "none")
@@ -700,6 +931,21 @@ class WaveSchedulerTests(unittest.TestCase):
             ],
         )
         self.assertFalse(contract["candidateTransport"]["remoteRequired"])
+        self.assertEqual(
+            contract["integrationHeadEvents"]["authoritySource"],
+            "official-finalize",
+        )
+        self.assertFalse(
+            contract["integrationHeadEvents"]["gitHookHasStateAuthority"]
+        )
+        self.assertEqual(
+            contract["integrationHeadEvents"]["impactLevels"]["red"]["action"],
+            "merge-audit",
+        )
+        self.assertEqual(
+            head_event_schema["properties"]["gitHookAuthority"], {"const": False}
+        )
+        self.assertFalse(refresh_plan_schema["properties"]["runnable"]["const"])
         self.assertTrue(
             provider["taskContext"]["semanticMismatchBlocksPass"]
         )
@@ -805,8 +1051,11 @@ class WaveSchedulerTests(unittest.TestCase):
             {
                 "contract": "wave-scheduler-contract.json",
                 "script": "scripts/wave_scheduler.py",
+                "integrationHeadEventScript": "scripts/integration_head_event.py",
                 "wavePlanSchema": "schemas/wave-plan.schema.json",
                 "mergeQueueSchema": "schemas/merge-queue.schema.json",
+                "integrationHeadEventSchema": "schemas/integration-head-event.schema.json",
+                "candidateRefreshPlanSchema": "schemas/candidate-refresh-plan.schema.json",
                 "planningOnly": True,
                 "runnable": False,
             },

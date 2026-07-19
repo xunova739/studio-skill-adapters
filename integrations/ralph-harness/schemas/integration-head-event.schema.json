@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/integration-head-event.schema.json",
+  "title": "Official integration HEAD advance event",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "eventType",
+    "eventId",
+    "runId",
+    "source",
+    "integrationBranch",
+    "finalizedTaskId",
+    "previousBaseHeadHash",
+    "previousIntegrationHeadHash",
+    "currentBaseHeadHash",
+    "currentIntegrationHeadHash",
+    "changedPaths",
+    "semanticConflictKeys",
+    "affectedTaskIds",
+    "officialFinalizeReceiptHash",
+    "reviewFinalized",
+    "gitHookAuthority",
+    "eventHash"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "eventType": { "const": "integration_head_advanced" },
+    "eventId": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "runId": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "source": { "const": "official-finalize" },
+    "integrationBranch": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "finalizedTaskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "previousBaseHeadHash": { "$ref": "#/$defs/hash" },
+    "previousIntegrationHeadHash": { "$ref": "#/$defs/hash" },
+    "currentBaseHeadHash": { "$ref": "#/$defs/hash" },
+    "currentIntegrationHeadHash": { "$ref": "#/$defs/hash" },
+    "changedPaths": {
+      "type": "array",
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+    },
+    "semanticConflictKeys": {
+      "type": "array",
+      "maxItems": 4096,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 3, "maxLength": 512 }
+    },
+    "affectedTaskIds": {
+      "type": "array",
+      "maxItems": 10000,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+    },
+    "officialFinalizeReceiptHash": { "$ref": "#/$defs/hash" },
+    "reviewFinalized": { "const": true },
+    "gitHookAuthority": { "const": false },
+    "eventHash": { "$ref": "#/$defs/hash" }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "additionalProperties": false
+}

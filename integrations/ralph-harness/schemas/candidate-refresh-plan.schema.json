@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/candidate-refresh-plan.schema.json",
+  "title": "Planning-only candidate refresh wakeup plan",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "planningOnly",
+    "runnable",
+    "queueId",
+    "queueHash",
+    "eventId",
+    "eventHash",
+    "integrationBranch",
+    "currentBaseHeadHash",
+    "currentIntegrationHeadHash",
+    "status",
+    "wakeups",
+    "planHash"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "planningOnly": { "const": true },
+    "runnable": { "const": false },
+    "queueId": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "queueHash": { "$ref": "#/$defs/hash" },
+    "eventId": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "eventHash": { "$ref": "#/$defs/hash" },
+    "integrationBranch": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "currentBaseHeadHash": { "$ref": "#/$defs/hash" },
+    "currentIntegrationHeadHash": { "$ref": "#/$defs/hash" },
+    "status": { "enum": ["refresh-required", "no-candidates"] },
+    "wakeups": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/wakeup" }
+    },
+    "planHash": { "$ref": "#/$defs/hash" }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "wakeup": {
+      "type": "object",
+      "required": [
+        "taskId",
+        "branch",
+        "impactLevel",
+        "impactReasons",
+        "matchingPaths",
+        "matchingSemanticConflictKeys",
+        "refreshAction",
+        "requiredChecks",
+        "preserveCandidateCode",
+        "oldCandidateVerdictValid",
+        "freshCandidateValidatorRequired",
+        "providerWakeupRequired"
+      ],
+      "properties": {
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "branch": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "impactLevel": { "enum": ["green", "yellow", "red"] },
+        "impactReasons": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "matchingPaths": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "matchingSemanticConflictKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 3, "maxLength": 512 }
+        },
+        "refreshAction": { "enum": ["fast-refresh", "full-story-refresh", "merge-audit"] },
+        "requiredChecks": {
+          "type": "array",
+          "minItems": 3,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "preserveCandidateCode": { "const": true },
+        "oldCandidateVerdictValid": { "const": false },
+        "freshCandidateValidatorRequired": { "const": true },
+        "providerWakeupRequired": { "const": true }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

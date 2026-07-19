@@ -114,6 +114,10 @@ semantic conflict graph 除文件路径外还覆盖 DB object、RPC/action、sha
 
 candidate PASS 无合并权限。PASS 前禁止产品提交；PASS 后仅在独立 Git 授权下生成与 reviewed tree 完全一致的 branch-local transport commit。Merge Queue 只规划 Coordinator 按 DAG 顺序逐个应用到唯一 integration branch，运输 commit 不直接成为正式产品 commit；每次 integration receipt 绑定 pre/post head、commit、product/diff/semantic/affected-scope hash，要求 focused revalidation 和 fresh integration Validator。非零 integration check 停止队列；head/base 变化使未集成 verdict invalidated，但候选代码保留以便基于新 head 刷新。
 
+正式 finalize 是 HEAD 前进的唯一权威事件源。Provider 从它的回执构建 hash-bound `integration_head_advanced`，把新旧 base/integration HEAD、实际 changed paths、semantic conflict keys 和明确下游 Task 一起绑定。候选的直接文件/语义冲突为红色 merge audit，声明下游影响为黄色全矩阵刷新，其余为绿色快速刷新；三类都保留代码、废止旧 PASS，并在 fresh candidate Validator 后才能回队。Git hook 仅可唤醒 Provider，没有事件或状态写权。
+
+`scripts/integration_head_event.py --mode plan|apply --queue <json> --event <json>` 只读取输入并输出影响计划/更新投影，不写文件、不移动 Git ref、不启动 Agent。生产 Agent Adapter 配置完成前，“唤醒 lane”仍是 Provider 待接入的执行面，不能把 planning-only 输出误报为真实后台调度。
+
 Validator 每轮检查全部 acceptance criteria，不因发现首个问题提前结束。第一次 retry 后 Builder 修复全部 review items 并扫描整条 Task 的同类缺口；连续第二次 retry 后，Provider 必须先收到根因审计和重建的完整 acceptance matrix，才允许再次送审。合同固定 `planningOnly=true`、`runnable=false`、`providerRunResume=blocked`，不把 fixture 误报为可运行并发。
 
 本地 branch/worktree 不需要 GitHub。GitHub push 和 draft PR 仍是 Local Workspace Provider 的独立显式发布动作；没有 remote 时只能本地准备和集成，不能自动创建仓库或上传代码。

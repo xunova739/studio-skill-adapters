@@ -161,8 +161,36 @@
     "nonzeroIntegrationCheck": "retry-and-stop",
     "headOrBaseChange": "invalidate-old-verdicts"
   },
+  "integrationHeadEvents": {
+    "eventType": "integration_head_advanced",
+    "authoritySource": "official-finalize",
+    "reviewFinalizedRequired": true,
+    "gitHookHasStateAuthority": false,
+    "gitHookRole": "wake-only",
+    "candidateCodePolicy": "preserve",
+    "oldCandidateVerdictPolicy": "invalidate",
+    "providerWakeupRequired": true,
+    "impactLevels": {
+      "green": {
+        "when": "no-path-semantic-or-declared-downstream-impact",
+        "action": "fast-refresh"
+      },
+      "yellow": {
+        "when": "declared-downstream-impact-without-direct-conflict",
+        "action": "full-story-refresh"
+      },
+      "red": {
+        "when": "scope-or-semantic-conflict",
+        "action": "merge-audit"
+      }
+    },
+    "freshCandidateValidatorRequired": true,
+    "formalIntegrationRemainsSequential": true
+  },
   "schemas": {
     "wavePlan": "schemas/wave-plan.schema.json",
-    "mergeQueue": "schemas/merge-queue.schema.json"
+    "mergeQueue": "schemas/merge-queue.schema.json",
+    "integrationHeadEvent": "schemas/integration-head-event.schema.json",
+    "candidateRefreshPlan": "schemas/candidate-refresh-plan.schema.json"
   }
 }

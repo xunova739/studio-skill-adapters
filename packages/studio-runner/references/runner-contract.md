@@ -127,6 +127,24 @@ recomputes product/diff/semantic hashes, reruns affected checks, and invalidates
 unmerged verdicts after integration-head drift. This Runner validates the
 handoff fields but does not create worktrees, launch lanes, or perform merges.
 
+When an official finalize advances the integration branch, the Provider emits
+one hash-bound `integration_head_advanced` event containing old/new base and
+integration HEADs, exact changed paths, semantic conflict keys, explicitly
+affected downstream Tasks, and the official finalize receipt hash. This event
+invalidates every unmerged candidate verdict but preserves candidate code.
+Direct scope or semantic overlap is red and requires a merge audit; declared
+downstream impact is yellow and requires the complete Story matrix plus affected
+regressions; no declared impact is green and requires a head rebind plus focused
+check replay. Every level still requires a fresh candidate Validator before the
+candidate returns to the queue. Formal integration remains sequential while
+these independent refreshes run in their own worktrees.
+
+Git hooks are notification-only. They may wake a Provider after refs move, but
+cannot manufacture an official-finalize receipt, change queue/runtime state, or
+retain an old PASS. The deterministic Wave Scheduler only validates the event,
+computes the impact/wakeup plan, and projects the refreshed queue; a configured
+Provider owns persistence and real Agent dispatch.
+
 A write lane is preparation only when it produces real scoped product changes,
 an acceptance matrix that maps every criterion to code and tests, zero-exit
 focused-check evidence, and a fresh read-only Validator verdict. A read-only

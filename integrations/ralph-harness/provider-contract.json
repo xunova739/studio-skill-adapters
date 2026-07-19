@@ -24,8 +24,11 @@
   "waveScheduler": {
     "contract": "wave-scheduler-contract.json",
     "script": "scripts/wave_scheduler.py",
+    "integrationHeadEventScript": "scripts/integration_head_event.py",
     "wavePlanSchema": "schemas/wave-plan.schema.json",
     "mergeQueueSchema": "schemas/merge-queue.schema.json",
+    "integrationHeadEventSchema": "schemas/integration-head-event.schema.json",
+    "candidateRefreshPlanSchema": "schemas/candidate-refresh-plan.schema.json",
     "planningOnly": true,
     "runnable": false
   },

@@ -82,6 +82,7 @@ forward-test 必须使用新子代理，只给 Skill 路径和真实用户任务
 - Validator 使用 evidence-led adversarial review：主动尝试推翻逻辑、状态和架构假设，但每条 finding 必须包含代码事实、触发/因果路径和证据引用；“代码是屎山”等标签不能成为结论或证据。
 - 本地 worktree 不要求 GitHub remote；push/draft PR 必须保持独立显式授权，旧 worktree 漂移时保留并报告而不是自动清理。
 - 两分支各自 PASS 后，任一 merge 的 integration check 非零都会 retry/stop；每次 merge 后其他陈旧 verdict invalidated，不能沿用旧 PASS。
+- 正式 finalize 前不能伪造 `integration_head_advanced`；Git hook 只能唤醒 Provider，不能改 runtime/queue。HEAD 前进后必须保留候选代码、废止旧 PASS，按文件/语义直接冲突为红、声明下游影响为黄、无声明影响为绿生成刷新计划，三类均需 fresh candidate Validator 才能重新入队。
 - 当前 Wave 合同必须保持 planning-only、`runnable=false` 与 Ralph run/resume blocked；测试不创建真实 worktree 或合并母版。
 
 ## 安全检查

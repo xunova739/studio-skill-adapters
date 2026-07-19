@@ -201,6 +201,82 @@ _REVALIDATION_KEYS = frozenset(
         "checkExitCode",
     }
 )
+_INTEGRATION_HEAD_EVENT_KEYS = frozenset(
+    {
+        "schemaVersion",
+        "eventType",
+        "eventId",
+        "runId",
+        "source",
+        "integrationBranch",
+        "finalizedTaskId",
+        "previousBaseHeadHash",
+        "previousIntegrationHeadHash",
+        "currentBaseHeadHash",
+        "currentIntegrationHeadHash",
+        "changedPaths",
+        "semanticConflictKeys",
+        "affectedTaskIds",
+        "officialFinalizeReceiptHash",
+        "reviewFinalized",
+        "gitHookAuthority",
+        "eventHash",
+    }
+)
+_REFRESH_PLAN_KEYS = frozenset(
+    {
+        "schemaVersion",
+        "planningOnly",
+        "runnable",
+        "queueId",
+        "queueHash",
+        "eventId",
+        "eventHash",
+        "integrationBranch",
+        "currentBaseHeadHash",
+        "currentIntegrationHeadHash",
+        "status",
+        "wakeups",
+        "planHash",
+    }
+)
+_REFRESH_WAKEUP_KEYS = frozenset(
+    {
+        "taskId",
+        "branch",
+        "impactLevel",
+        "impactReasons",
+        "matchingPaths",
+        "matchingSemanticConflictKeys",
+        "refreshAction",
+        "requiredChecks",
+        "preserveCandidateCode",
+        "oldCandidateVerdictValid",
+        "freshCandidateValidatorRequired",
+        "providerWakeupRequired",
+    }
+)
+_REFRESH_ACTIONS = {
+    "green": "fast-refresh",
+    "yellow": "full-story-refresh",
+    "red": "merge-audit",
+}
+_REFRESH_REQUIRED_CHECKS = {
+    "green": ["head-rebind", "focused-check-replay", "fresh-candidate-validator"],
+    "yellow": [
+        "head-rebind",
+        "complete-acceptance-matrix",
+        "affected-regression-checks",
+        "fresh-candidate-validator",
+    ],
+    "red": [
+        "head-rebind",
+        "merge-audit",
+        "complete-acceptance-matrix",
+        "affected-regression-checks",
+        "fresh-candidate-validator",
+    ],
+}
 
 
 def _read_object(path: Path, label: str) -> dict[str, Any]:
@@ -230,8 +306,11 @@ def _load_contracts() -> tuple[dict[str, Any], dict[str, Any]]:
     if provider.get("waveScheduler") != {
         "contract": "wave-scheduler-contract.json",
         "script": "scripts/wave_scheduler.py",
+        "integrationHeadEventScript": "scripts/integration_head_event.py",
         "wavePlanSchema": "schemas/wave-plan.schema.json",
         "mergeQueueSchema": "schemas/merge-queue.schema.json",
+        "integrationHeadEventSchema": "schemas/integration-head-event.schema.json",
+        "candidateRefreshPlanSchema": "schemas/candidate-refresh-plan.schema.json",
         "planningOnly": True,
         "runnable": False,
     }:
@@ -270,6 +349,33 @@ def _load_contracts() -> tuple[dict[str, Any], dict[str, Any]]:
         "outOfScopeWorktreePolicy": "reject",
     }:
         raise WaveSchedulerError("rolling refill contract has drifted")
+    if contract.get("integrationHeadEvents") != {
+        "eventType": "integration_head_advanced",
+        "authoritySource": "official-finalize",
+        "reviewFinalizedRequired": True,
+        "gitHookHasStateAuthority": False,
+        "gitHookRole": "wake-only",
+        "candidateCodePolicy": "preserve",
+        "oldCandidateVerdictPolicy": "invalidate",
+        "providerWakeupRequired": True,
+        "impactLevels": {
+            "green": {
+                "when": "no-path-semantic-or-declared-downstream-impact",
+                "action": "fast-refresh",
+            },
+            "yellow": {
+                "when": "declared-downstream-impact-without-direct-conflict",
+                "action": "full-story-refresh",
+            },
+            "red": {
+                "when": "scope-or-semantic-conflict",
+                "action": "merge-audit",
+            },
+        },
+        "freshCandidateValidatorRequired": True,
+        "formalIntegrationRemainsSequential": True,
+    }:
+        raise WaveSchedulerError("integration-head event policy has drifted")
     if contract.get("candidateTransport") != {
         "preReviewCommitAllowed": False,
         "postPassTransportCommitRequiresExplicitGitAuthority": True,
@@ -1624,4 +1730,436 @@ def invalidate_queue_on_head_change(
     result["stop"] = True
     result["stopReason"] = reason
     result["revalidationRequired"] = None
+    return _rehash_queue(result)
+
+
+def compute_integration_head_event_hash(event: Mapping[str, Any]) -> str:
+    """Hash every integration-head event field except the self hash."""
+
+    if not isinstance(event, Mapping):
+        raise WaveSchedulerError("integration-head event must be an object")
+    return _canonical_hash(
+        {key: value for key, value in event.items() if key != "eventHash"}
+    )
+
+
+def build_integration_head_advanced_event(
+    *,
+    event_id: str,
+    run_id: str,
+    integration_branch: str,
+    finalized_task_id: str,
+    previous_base_head_hash: str,
+    previous_integration_head_hash: str,
+    current_base_head_hash: str,
+    current_integration_head_hash: str,
+    changed_paths: Sequence[str],
+    semantic_conflict_keys: Sequence[str],
+    affected_task_ids: Sequence[str],
+    official_finalize_receipt_hash: str,
+) -> dict[str, Any]:
+    """Build the only authoritative event that may refresh candidate bindings.
+
+    The event is emitted from an official finalize receipt. Git hooks may wake a
+    Provider process, but they never have authority to construct or apply it.
+    """
+
+    payload: dict[str, Any] = {
+        "schemaVersion": 1,
+        "eventType": "integration_head_advanced",
+        "eventId": _context_id(event_id, "eventId"),
+        "runId": _context_id(run_id, "runId"),
+        "source": "official-finalize",
+        "integrationBranch": _branch(integration_branch),
+        "finalizedTaskId": _task_id(finalized_task_id, "finalizedTaskId"),
+        "previousBaseHeadHash": _hash_value(
+            previous_base_head_hash, "previousBaseHeadHash"
+        ),
+        "previousIntegrationHeadHash": _hash_value(
+            previous_integration_head_hash, "previousIntegrationHeadHash"
+        ),
+        "currentBaseHeadHash": _hash_value(
+            current_base_head_hash, "currentBaseHeadHash"
+        ),
+        "currentIntegrationHeadHash": _hash_value(
+            current_integration_head_hash, "currentIntegrationHeadHash"
+        ),
+        "changedPaths": sorted(
+            _scope(item)
+            for item in _string_list(list(changed_paths), "changedPaths", maximum=4096)
+        ),
+        "semanticConflictKeys": sorted(
+            _semantic_key(item)
+            for item in _string_list(
+                list(semantic_conflict_keys),
+                "semanticConflictKeys",
+                maximum=4096,
+            )
+        ),
+        "affectedTaskIds": sorted(
+            _task_id(item, "affectedTaskId")
+            for item in _string_list(
+                list(affected_task_ids), "affectedTaskIds", maximum=10000
+            )
+        ),
+        "officialFinalizeReceiptHash": _hash_value(
+            official_finalize_receipt_hash, "officialFinalizeReceiptHash"
+        ),
+        "reviewFinalized": True,
+        "gitHookAuthority": False,
+    }
+    if (
+        payload["previousBaseHeadHash"] == payload["currentBaseHeadHash"]
+        and payload["previousIntegrationHeadHash"]
+        == payload["currentIntegrationHeadHash"]
+    ):
+        raise WaveSchedulerError("integration-head event must advance a bound head")
+    payload["eventHash"] = compute_integration_head_event_hash(payload)
+    return validate_integration_head_advanced_event(payload)
+
+
+def validate_integration_head_advanced_event(
+    event: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Validate a hash-bound official-finalize head-advance event."""
+
+    if not isinstance(event, Mapping) or set(event) != _INTEGRATION_HEAD_EVENT_KEYS:
+        raise WaveSchedulerError("integration-head event uses an invalid contract")
+    normalized = copy.deepcopy(dict(event))
+    if (
+        normalized.get("schemaVersion") != 1
+        or normalized.get("eventType") != "integration_head_advanced"
+        or normalized.get("source") != "official-finalize"
+        or normalized.get("reviewFinalized") is not True
+        or normalized.get("gitHookAuthority") is not False
+    ):
+        raise WaveSchedulerError(
+            "only an official finalized review may advance integration HEAD"
+        )
+    normalized["eventId"] = _context_id(normalized.get("eventId"), "eventId")
+    normalized["runId"] = _context_id(normalized.get("runId"), "runId")
+    normalized["integrationBranch"] = _branch(normalized.get("integrationBranch"))
+    normalized["finalizedTaskId"] = _task_id(
+        normalized.get("finalizedTaskId"), "finalizedTaskId"
+    )
+    for field in (
+        "previousBaseHeadHash",
+        "previousIntegrationHeadHash",
+        "currentBaseHeadHash",
+        "currentIntegrationHeadHash",
+        "officialFinalizeReceiptHash",
+    ):
+        normalized[field] = _hash_value(normalized.get(field), field)
+    normalized_paths = sorted(
+        _scope(item)
+        for item in _string_list(
+            normalized.get("changedPaths"), "changedPaths", maximum=4096
+        )
+    )
+    normalized_keys = sorted(
+        _semantic_key(item)
+        for item in _string_list(
+            normalized.get("semanticConflictKeys"),
+            "semanticConflictKeys",
+            maximum=4096,
+        )
+    )
+    normalized_tasks = sorted(
+        _task_id(item, "affectedTaskId")
+        for item in _string_list(
+            normalized.get("affectedTaskIds"), "affectedTaskIds", maximum=10000
+        )
+    )
+    if (
+        normalized_paths != normalized["changedPaths"]
+        or normalized_keys != normalized["semanticConflictKeys"]
+        or normalized_tasks != normalized["affectedTaskIds"]
+    ):
+        raise WaveSchedulerError("integration-head event lists must be canonical")
+    if (
+        normalized["previousBaseHeadHash"] == normalized["currentBaseHeadHash"]
+        and normalized["previousIntegrationHeadHash"]
+        == normalized["currentIntegrationHeadHash"]
+    ):
+        raise WaveSchedulerError("integration-head event must advance a bound head")
+    if compute_integration_head_event_hash(normalized) != normalized.get("eventHash"):
+        raise WaveSchedulerError("integration-head event hash does not bind its payload")
+    return normalized
+
+
+def compute_candidate_refresh_plan_hash(plan: Mapping[str, Any]) -> str:
+    """Hash every candidate refresh plan field except the self hash."""
+
+    if not isinstance(plan, Mapping):
+        raise WaveSchedulerError("candidate refresh plan must be an object")
+    return _canonical_hash(
+        {key: value for key, value in plan.items() if key != "planHash"}
+    )
+
+
+def _matching_paths(changed_paths: Sequence[str], scopes: Sequence[str]) -> list[str]:
+    return sorted(
+        path for path in changed_paths if _scopes_overlap([path], scopes)
+    )
+
+
+def _candidate_refresh_wakeup(
+    entry: Mapping[str, Any], event: Mapping[str, Any]
+) -> dict[str, Any]:
+    lane = entry["lanePlan"]
+    matching_paths = _matching_paths(event["changedPaths"], lane["scopeFiles"])
+    matching_keys = sorted(
+        set(event["semanticConflictKeys"]).intersection(
+            lane["semanticConflictKeys"]
+        )
+    )
+    reasons: list[str] = []
+    if matching_paths:
+        reasons.append("scope-overlap")
+    if matching_keys:
+        reasons.append("semantic-conflict")
+    if matching_paths or matching_keys:
+        level = "red"
+    elif entry["taskId"] in event["affectedTaskIds"]:
+        level = "yellow"
+        reasons.append("declared-downstream-impact")
+    else:
+        level = "green"
+        reasons.append("no-declared-impact")
+    return {
+        "taskId": entry["taskId"],
+        "branch": entry["branch"],
+        "impactLevel": level,
+        "impactReasons": reasons,
+        "matchingPaths": matching_paths,
+        "matchingSemanticConflictKeys": matching_keys,
+        "refreshAction": _REFRESH_ACTIONS[level],
+        "requiredChecks": list(_REFRESH_REQUIRED_CHECKS[level]),
+        "preserveCandidateCode": True,
+        "oldCandidateVerdictValid": False,
+        "freshCandidateValidatorRequired": True,
+        "providerWakeupRequired": True,
+    }
+
+
+def plan_candidate_refreshes(
+    queue: Mapping[str, Any], event: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Classify queued candidates after an official integration HEAD advance."""
+
+    _validate_queue_hash(queue)
+    normalized_event = validate_integration_head_advanced_event(event)
+    if queue["integrationBranch"] != normalized_event["integrationBranch"]:
+        raise WaveSchedulerError("integration-head event targets another branch")
+    base_pair = (
+        normalized_event["previousBaseHeadHash"],
+        normalized_event["currentBaseHeadHash"],
+    )
+    head_pair = (
+        normalized_event["previousIntegrationHeadHash"],
+        normalized_event["currentIntegrationHeadHash"],
+    )
+    if queue["baseHeadHash"] not in base_pair or queue["integrationHeadHash"] not in head_pair:
+        raise WaveSchedulerError("integration-head event is unrelated to this queue")
+    wakeups = [
+        _candidate_refresh_wakeup(entry, normalized_event)
+        for entry in queue["entries"]
+        if entry["taskId"] != normalized_event["finalizedTaskId"]
+        and entry["state"] != "integrated"
+    ]
+    plan: dict[str, Any] = {
+        "schemaVersion": 1,
+        "planningOnly": True,
+        "runnable": False,
+        "queueId": queue["queueId"],
+        "queueHash": queue["queueHash"],
+        "eventId": normalized_event["eventId"],
+        "eventHash": normalized_event["eventHash"],
+        "integrationBranch": queue["integrationBranch"],
+        "currentBaseHeadHash": normalized_event["currentBaseHeadHash"],
+        "currentIntegrationHeadHash": normalized_event[
+            "currentIntegrationHeadHash"
+        ],
+        "status": "refresh-required" if wakeups else "no-candidates",
+        "wakeups": wakeups,
+    }
+    plan["planHash"] = compute_candidate_refresh_plan_hash(plan)
+    return validate_candidate_refresh_plan(plan)
+
+
+def validate_candidate_refresh_plan(plan: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate a detached Provider wakeup plan."""
+
+    if not isinstance(plan, Mapping) or set(plan) != _REFRESH_PLAN_KEYS:
+        raise WaveSchedulerError("candidate refresh plan uses an invalid contract")
+    normalized = copy.deepcopy(dict(plan))
+    if (
+        normalized.get("schemaVersion") != 1
+        or normalized.get("planningOnly") is not True
+        or normalized.get("runnable") is not False
+        or normalized.get("status") not in {"refresh-required", "no-candidates"}
+    ):
+        raise WaveSchedulerError("candidate refresh plan violates planning boundaries")
+    _context_id(normalized.get("queueId"), "queueId")
+    _context_id(normalized.get("eventId"), "eventId")
+    _branch(normalized.get("integrationBranch"))
+    for field in (
+        "queueHash",
+        "eventHash",
+        "currentBaseHeadHash",
+        "currentIntegrationHeadHash",
+        "planHash",
+    ):
+        _hash_value(normalized.get(field), field)
+    wakeups = normalized.get("wakeups")
+    if not isinstance(wakeups, list) or len(wakeups) > 3:
+        raise WaveSchedulerError("candidate refresh wakeups must be bounded")
+    task_ids: set[str] = set()
+    for wakeup in wakeups:
+        if not isinstance(wakeup, Mapping) or set(wakeup) != _REFRESH_WAKEUP_KEYS:
+            raise WaveSchedulerError("candidate refresh wakeup uses an invalid contract")
+        task_id = _task_id(wakeup.get("taskId"))
+        if task_id in task_ids:
+            raise WaveSchedulerError("candidate refresh task IDs must be unique")
+        task_ids.add(task_id)
+        level = wakeup.get("impactLevel")
+        if (
+            level not in _REFRESH_ACTIONS
+            or wakeup.get("refreshAction") != _REFRESH_ACTIONS[level]
+            or wakeup.get("requiredChecks") != _REFRESH_REQUIRED_CHECKS[level]
+            or wakeup.get("preserveCandidateCode") is not True
+            or wakeup.get("oldCandidateVerdictValid") is not False
+            or wakeup.get("freshCandidateValidatorRequired") is not True
+            or wakeup.get("providerWakeupRequired") is not True
+        ):
+            raise WaveSchedulerError("candidate refresh wakeup policy has drifted")
+        _branch(wakeup.get("branch"))
+        _string_list(wakeup.get("impactReasons"), "impactReasons", minimum=1)
+        for path in _string_list(wakeup.get("matchingPaths"), "matchingPaths"):
+            _scope(path)
+        for key in _string_list(
+            wakeup.get("matchingSemanticConflictKeys"),
+            "matchingSemanticConflictKeys",
+        ):
+            _semantic_key(key)
+    if (normalized["status"] == "no-candidates") != (not wakeups):
+        raise WaveSchedulerError("candidate refresh status does not match wakeups")
+    if compute_candidate_refresh_plan_hash(normalized) != normalized["planHash"]:
+        raise WaveSchedulerError("candidate refresh plan hash does not bind its payload")
+    return normalized
+
+
+def apply_integration_head_advanced_event(
+    queue: Mapping[str, Any], event: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Apply an authoritative head event and return queue plus wakeup plan.
+
+    This pure function does not persist state or launch agents. It invalidates
+    only old review evidence; candidate code and its frozen evidence remain in
+    the queue so the Provider can refresh rather than restart development.
+    """
+
+    _validate_queue_hash(queue)
+    normalized_event = validate_integration_head_advanced_event(event)
+    if queue["integrationBranch"] != normalized_event["integrationBranch"]:
+        raise WaveSchedulerError("integration-head event targets another branch")
+    if queue["baseHeadHash"] not in {
+        normalized_event["previousBaseHeadHash"],
+        normalized_event["currentBaseHeadHash"],
+    } or queue["integrationHeadHash"] not in {
+        normalized_event["previousIntegrationHeadHash"],
+        normalized_event["currentIntegrationHeadHash"],
+    }:
+        raise WaveSchedulerError("integration-head event is unrelated to this queue")
+
+    result = copy.deepcopy(dict(queue))
+    for entry in result["entries"]:
+        if entry["taskId"] == normalized_event["finalizedTaskId"]:
+            entry["state"] = "integrated"
+            entry["retryRequired"] = False
+            entry["invalidationReason"] = None
+            continue
+        if entry["state"] == "integrated":
+            continue
+        entry["state"] = "invalidated"
+        entry["retryRequired"] = True
+        entry["invalidationReason"] = "integration-head-changed"
+        entry["postMergeHashes"] = None
+        entry["focusedRevalidation"] = None
+    result["baseHeadHash"] = normalized_event["currentBaseHeadHash"]
+    result["integrationHeadHash"] = normalized_event["currentIntegrationHeadHash"]
+    result["revalidationRequired"] = None
+    invalidated = any(entry["state"] == "invalidated" for entry in result["entries"])
+    result["status"] = "refresh-required" if invalidated else "integrated"
+    result["stop"] = False
+    result["stopReason"] = None
+    result = _rehash_queue(result)
+    return {
+        "queue": result,
+        "refreshPlan": plan_candidate_refreshes(result, normalized_event),
+    }
+
+
+def record_refreshed_candidate(
+    queue: Mapping[str, Any],
+    refresh_plan: Mapping[str, Any],
+    verdict: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Return one refreshed, freshly validated candidate to the queue."""
+
+    _validate_queue_hash(queue)
+    plan = validate_candidate_refresh_plan(refresh_plan)
+    if (
+        plan["queueId"] != queue["queueId"]
+        or plan["queueHash"] != queue["queueHash"]
+        or plan["integrationBranch"] != queue["integrationBranch"]
+        or plan["currentBaseHeadHash"] != queue["baseHeadHash"]
+        or plan["currentIntegrationHeadHash"] != queue["integrationHeadHash"]
+    ):
+        raise WaveSchedulerError("candidate refresh plan is stale for this queue")
+    if not isinstance(verdict, Mapping):
+        raise WaveSchedulerError("refreshed candidate verdict must be an object")
+    task_id = _task_id(verdict.get("taskId"))
+    wakeup = next((item for item in plan["wakeups"] if item["taskId"] == task_id), None)
+    if wakeup is None:
+        raise WaveSchedulerError("candidate was not authorized by the refresh plan")
+    result = copy.deepcopy(dict(queue))
+    entry = next((item for item in result["entries"] if item["taskId"] == task_id), None)
+    if entry is None or entry["state"] != "invalidated":
+        raise WaveSchedulerError("candidate is not awaiting a HEAD refresh")
+    pseudo_wave = {
+        "baseHeadHash": result["baseHeadHash"],
+        "integrationHeadHash": result["integrationHeadHash"],
+        "waveHash": result["waveHash"],
+    }
+    normalized = _validated_verdict(verdict, entry["lanePlan"], pseudo_wave)
+    entry["validatorInvocationHash"] = normalized["validatorInvocationHash"]
+    entry["verdictHash"] = normalized["verdictHash"]
+    entry["verdictBaseHeadHash"] = normalized["baseHeadHash"]
+    entry["verdictIntegrationHeadHash"] = normalized["integrationHeadHash"]
+    entry["candidateVerdict"] = copy.deepcopy(normalized)
+    entry["candidateHashes"] = {
+        "productHash": normalized["productHash"],
+        "diffHash": normalized["diffHash"],
+        "semanticHash": normalized["semanticHash"],
+        "focusedCheckHash": normalized["focusedCheckHash"],
+        "acceptanceHash": normalized["acceptanceHash"],
+        "validatorInvocationHash": normalized["validatorInvocationHash"],
+        "validatorContextPlanHash": normalized["validatorContextPlanHash"],
+        "validatorDeliveryReceiptHash": normalized[
+            "validatorDeliveryReceiptHash"
+        ],
+        "validatorHashGateReceiptHash": normalized[
+            "validatorHashGateReceiptHash"
+        ],
+    }
+    entry["state"] = "queued"
+    entry["retryRequired"] = False
+    entry["invalidationReason"] = None
+    if any(item["state"] == "invalidated" for item in result["entries"]):
+        result["status"] = "refresh-required"
+    else:
+        result["status"] = "ready"
+    result["stop"] = False
+    result["stopReason"] = None
     return _rehash_queue(result)
