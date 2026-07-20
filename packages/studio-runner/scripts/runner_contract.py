@@ -1594,14 +1594,14 @@ def _validated_checks(checks: Any) -> list[dict[str, Any]]:
     normalized: list[dict[str, Any]] = []
     for index, check in enumerate(checks):
         check_object = _mapping(check, f"checks[{index}]", EvidenceError)
+        for forbidden in ("output", "stdout", "stderr"):
+            if forbidden in check_object:
+                raise EvidenceError("raw check output is not review evidence; provide outputHash")
         unknown = sorted(
             set(check_object) - {"id", "command", "exitCode", "outputHash", "checkedAt"}
         )
         if unknown:
             raise EvidenceError(f"checks[{index}] contains unsupported fields: {unknown}")
-        for forbidden in ("output", "stdout", "stderr"):
-            if forbidden in check_object:
-                raise EvidenceError("raw check output is not review evidence; provide outputHash")
         command = _nonempty_string(check_object.get("command"), f"checks[{index}].command", EvidenceError)
         exit_code = check_object.get("exitCode")
         if isinstance(exit_code, bool) or not isinstance(exit_code, int):
@@ -3002,6 +3002,149 @@ def validate_verdict(
     return deepcopy(dict(verdict_object))
 
 
+def _review_gate_decision(
+    gate: str,
+    *,
+    allowed: bool,
+    reason: str,
+    review_package_hash: str | None = None,
+    verdict_hash: str | None = None,
+    verdict_value: str | None = None,
+) -> dict[str, Any]:
+    core = {
+        "schemaVersion": 1,
+        "allowed": allowed,
+        "reason": reason,
+        "reviewPackageHash": review_package_hash,
+        "verdictHash": verdict_hash,
+        "verdict": verdict_value,
+    }
+    decision = {"gate": gate, **core}
+    decision["decisionHash"] = _digest(core, EvidenceError)
+    return decision
+
+
+def review_gate_decision(
+    review_package: Mapping[str, Any] | None,
+    verdict: Mapping[str, Any] | None,
+    current_product_hash: str,
+    *,
+    gate: str = "complete",
+    reviewer_available: bool = True,
+) -> dict[str, Any]:
+    """Return the pure fail-closed gate shared by completion, commit, and finalize.
+
+    The function deliberately performs no persistence, dispatch, or Git action.
+    Every denial is represented as a structured decision so callers cannot turn
+    missing or malformed review evidence into implicit approval.
+    """
+
+    gate_name = _nonempty_string(gate, "gate", EvidenceError)
+    if gate_name not in {"complete", "commit", "finalize"}:
+        raise EvidenceError("review gate is unsupported")
+    if reviewer_available is not True:
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason="reviewer-unavailable",
+        )
+    if review_package is None:
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason="missing-review-package",
+        )
+    if verdict is None:
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason="missing-verdict",
+        )
+
+    try:
+        package_object = validate_review_package(review_package)
+        verdict_object = validate_verdict(package_object, verdict, current_product_hash)
+        verdict_hash = compute_verdict_hash(verdict_object)
+    except EvidenceError as exc:
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason=f"invalid-evidence: {exc}",
+        )
+
+    if verdict_object["verdict"] != "PASS":
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason=f"verdict-{verdict_object['verdict'].lower()}",
+            review_package_hash=package_object["packageHash"],
+            verdict_hash=verdict_hash,
+            verdict_value=verdict_object["verdict"],
+        )
+    return _review_gate_decision(
+        gate_name,
+        allowed=True,
+        reason="validated-pass",
+        review_package_hash=package_object["packageHash"],
+        verdict_hash=verdict_hash,
+        verdict_value="PASS",
+    )
+
+
+def can_complete(
+    review_package: Mapping[str, Any] | None,
+    verdict: Mapping[str, Any] | None,
+    current_product_hash: str,
+    *,
+    reviewer_available: bool = True,
+) -> dict[str, Any]:
+    """Project the shared review gate for Task completion authority."""
+
+    return review_gate_decision(
+        review_package,
+        verdict,
+        current_product_hash,
+        gate="complete",
+        reviewer_available=reviewer_available,
+    )
+
+
+def can_commit(
+    review_package: Mapping[str, Any] | None,
+    verdict: Mapping[str, Any] | None,
+    current_product_hash: str,
+    *,
+    reviewer_available: bool = True,
+) -> dict[str, Any]:
+    """Project the shared review gate for pre-Git commit authority."""
+
+    return review_gate_decision(
+        review_package,
+        verdict,
+        current_product_hash,
+        gate="commit",
+        reviewer_available=reviewer_available,
+    )
+
+
+def can_finalize(
+    review_package: Mapping[str, Any] | None,
+    verdict: Mapping[str, Any] | None,
+    current_product_hash: str,
+    *,
+    reviewer_available: bool = True,
+) -> dict[str, Any]:
+    """Project the shared review gate for finalize authority."""
+
+    return review_gate_decision(
+        review_package,
+        verdict,
+        current_product_hash,
+        gate="finalize",
+        reviewer_available=reviewer_available,
+    )
+
+
 def recover_interrupted(status: str, head_matches: bool, scope_matches: bool) -> str:
     """Recover interrupted work without guessing across Git or scope drift."""
 
@@ -3165,6 +3308,18 @@ def build_commit_plan(
     base = _require_git_sha(base_sha, "base_sha")
     product = _require_sha256(candidate_product_hash, "candidate_product_hash")
     diff = _require_sha256(candidate_diff_hash, "candidate_diff_hash")
+    gate_decision = _mapping(
+        can_commit(review_package, verdict, product),
+        "can_commit decision",
+        EvidenceError,
+    )
+    if gate_decision.get("allowed") is not True:
+        reason = _nonempty_string(
+            gate_decision.get("reason"),
+            "can_commit decision.reason",
+            EvidenceError,
+        )
+        raise EvidenceError(f"commit gate denied: {reason}")
     package_object = _validate_review_package(review_package)
     verdict_object = validate_verdict(package_object, verdict, product)
     if verdict_object["verdict"] != "PASS":
@@ -3295,6 +3450,18 @@ def validate_commit_evidence(
         raise EvidenceError("commit plan hash is invalid")
     package_object = _validate_review_package(review_package)
     current = _require_sha256(current_product_hash, "current_product_hash")
+    gate_decision = _mapping(
+        can_finalize(package_object, verdict, current),
+        "can_finalize decision",
+        EvidenceError,
+    )
+    if gate_decision.get("allowed") is not True:
+        reason = _nonempty_string(
+            gate_decision.get("reason"),
+            "can_finalize decision.reason",
+            EvidenceError,
+        )
+        raise EvidenceError(f"finalize gate denied: {reason}")
     verdict_object = validate_verdict(package_object, verdict, current)
     if verdict_object["verdict"] != "PASS":
         raise EvidenceError("Commit A/B evidence requires a validated PASS verdict")
@@ -3410,6 +3577,9 @@ __all__ = [
     "build_commit_plan",
     "build_recovery_envelope",
     "build_review_package",
+    "can_commit",
+    "can_complete",
+    "can_finalize",
     "compute_acceptance_hash",
     "compute_contract_index_hash",
     "compute_definition_hash",
@@ -3419,6 +3589,7 @@ __all__ = [
     "next_ready_task",
     "reconcile_inherited_evidence",
     "recover_interrupted",
+    "review_gate_decision",
     "story_contract_refs_hash",
     "validate_commit_evidence",
     "validate_review_package",
