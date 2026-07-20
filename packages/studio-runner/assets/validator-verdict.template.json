@@ -15,6 +15,28 @@
   "validatorInvocationHash": "<validator-invocation-sha256>",
   "executionRole": "code-executor",
   "databaseValidationEvidence": null,
+  "architectureReviewBinding": {
+    "applicability": "legacy-omitted",
+    "reason": "Copy architectureReviewBinding exactly from the review package; legacy tasks may omit architectureContract.",
+    "architectureContractHash": null,
+    "stableArchitectureIds": {
+      "PAGE": [],
+      "CAP": [],
+      "FLOW": [],
+      "INV": []
+    },
+    "pageOwnershipHash": null,
+    "entrypointHash": null,
+    "capabilityBoundaryHash": null,
+    "invariantCheckIds": [],
+    "positiveCheckIds": [],
+    "negativeCheckIds": [],
+    "invariantCheckReceipts": [],
+    "reviewAttempt": {
+      "index": 1,
+      "kind": "first"
+    }
+  },
   "acceptance": [
     {
       "index": 0,

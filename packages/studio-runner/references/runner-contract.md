@@ -187,12 +187,29 @@ Each task binds:
 - an optional deterministic priority.
 - optional `minimumCheckLevel`, `environmentRequirements`, and up to 16 bounded
   `semanticConflictKeys`.
+- an optional `architectureContract` produced by the compiler, not by Runner.
 
 `definitionHash` is the canonical SHA-256 of all declared task fields except the
 hash field itself, including the optional long-chain fields when present.
 Runtime status never belongs in the task definition. When conflict keys are
 absent, only the Provider may derive them; Runner does not create a competing
 semantic-conflict algorithm.
+
+When a task carries an applicable `architectureContract`, Runner treats it as
+frozen upstream truth and binds it into the immutable review package as
+`architectureReviewBinding`. The binding includes stable PAGE/CAP/FLOW/INV IDs,
+the architecture contract hash, page ownership hash, entrypoint hash,
+capability boundary hash, invariant IDs, and exact positive/negative check
+receipts. Runner does not infer routes, merge pages, rename capabilities, or
+derive product ownership from implementation files.
+
+The Validator verdict must repeat `architectureReviewBinding` exactly. A PASS
+cannot omit the binding, alter its hashes, skip a PAGE/CAP/FLOW/INV stable ID,
+or rely on retry closure instead of first-review positive and negative invariant
+receipts. Legacy tasks without an architecture contract use
+`legacy-omitted`; explicit non-UI tasks use `not-applicable` with a reason and
+empty ownership/check fields. This is a generic Studio contract, not a
+recruitment route table and not a second progress ledger.
 
 Schema Executor `scopeFiles` are stricter than ordinary code Tasks: every path
 must be a JSON manifest under `db/manifests/`, `database/manifests/`, or

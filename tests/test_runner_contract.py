@@ -165,6 +165,9 @@ def validator_bindings(package: dict) -> dict:
         "validatorInvocationHash": package["validatorInvocationHash"],
         "executionRole": package["executionRole"],
         "databaseValidationEvidence": package["databaseValidationEvidence"],
+        "architectureReviewBinding": json.loads(
+            json.dumps(package["architectureReviewBinding"])
+        ),
     }
 
 
@@ -356,6 +359,242 @@ class RunnerContractTests(unittest.TestCase):
                 [task],
                 {"task-architecture": {"status": "pending"}},
                 valid_mission(),
+            )
+
+    def test_review_package_binds_architecture_contract_and_invariant_receipts(self) -> None:
+        task = valid_architecture_task()
+        checks = [
+            {
+                "command": "python3 -m unittest tests.test_settings_entrypoints",
+                "exitCode": 0,
+                "outputHash": OUTPUT_HASH,
+                "checkedAt": "2026-07-12T00:00:00Z",
+            },
+            {
+                "command": "python3 -m unittest tests.test_settings_entrypoints.MergeRejected",
+                "exitCode": 0,
+                "outputHash": OUTPUT_HASH,
+                "checkedAt": "2026-07-12T00:00:00Z",
+            },
+        ]
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            checks,
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+
+        binding = package["architectureReviewBinding"]
+        self.assertEqual(binding["applicability"], "applicable")
+        self.assertEqual(
+            binding["stableArchitectureIds"],
+            {
+                "PAGE": ["PAGE-AUDIT", "PAGE-SETTINGS"],
+                "CAP": [
+                    "CAP-AUDIT-PRIMARY-MERGE",
+                    "CAP-AUDIT-READ",
+                    "CAP-SETTINGS-EDIT",
+                ],
+                "FLOW": ["FLOW-SETTINGS-UPDATE"],
+                "INV": ["INV-SETTINGS-SEPARATE"],
+            },
+        )
+        self.assertEqual(binding["positiveCheckIds"], ["check-0"])
+        self.assertEqual(binding["negativeCheckIds"], ["check-1"])
+        self.assertEqual(
+            binding["invariantCheckReceipts"],
+            [
+                {
+                    "invariantId": "INV-SETTINGS-SEPARATE",
+                    "positiveCheckIds": ["check-0"],
+                    "negativeCheckIds": ["check-1"],
+                }
+            ],
+        )
+        verdict = pass_verdict(task, package)
+        self.assertEqual(
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)["verdict"],
+            "PASS",
+        )
+
+    def test_architecture_contract_review_requires_exact_positive_and_negative_checks(self) -> None:
+        task = valid_architecture_task()
+        with self.assertRaisesRegex(self.module.EvidenceError, "negative check"):
+            self.module.build_review_package(
+                task,
+                BASE_SHA,
+                PRODUCT_HASH,
+                DIFF_HASH,
+                [
+                    {
+                        "command": "python3 -m unittest tests.test_settings_entrypoints",
+                        "exitCode": 0,
+                        "outputHash": OUTPUT_HASH,
+                        "checkedAt": "2026-07-12T00:00:00Z",
+                    }
+                ],
+                executor_context_id="executor-context-1",
+                validator_context_id="validator-context-1",
+            )
+
+        with self.assertRaisesRegex(self.module.EvidenceError, "commands must be unique"):
+            self.module.build_review_package(
+                task,
+                BASE_SHA,
+                PRODUCT_HASH,
+                DIFF_HASH,
+                [
+                    {
+                        "command": "python3 -m unittest tests.test_settings_entrypoints",
+                        "exitCode": 0,
+                        "outputHash": OUTPUT_HASH,
+                        "checkedAt": "2026-07-12T00:00:00Z",
+                    },
+                    {
+                        "command": "python3 -m unittest tests.test_settings_entrypoints",
+                        "exitCode": 0,
+                        "outputHash": OUTPUT_HASH,
+                        "checkedAt": "2026-07-12T00:00:00Z",
+                    },
+                ],
+                executor_context_id="executor-context-1",
+                validator_context_id="validator-context-1",
+            )
+
+    def test_verdict_must_repeat_architecture_binding_exactly(self) -> None:
+        regression_probe = (
+            "verdict cannot PASS when architecture binding is missing; "
+            "tests mutate review/verdict architecture binding and expect rejection"
+        )
+        self.assertIn("architecture binding is missing", regression_probe)
+        task = valid_architecture_task()
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints.MergeRejected",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+            ],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        verdict = pass_verdict(task, package)
+        del verdict["architectureReviewBinding"]
+        with self.assertRaisesRegex(self.module.EvidenceError, "missing required fields"):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+        verdict = pass_verdict(task, package)
+        verdict["architectureReviewBinding"]["pageOwnershipHash"] = "0" * 64
+        with self.assertRaisesRegex(self.module.EvidenceError, "architectureReviewBinding"):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints.MergeRejected",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+            ],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        package["architectureReviewBinding"]["positiveCheckIds"] = []
+        package["validatorInvocationHash"] = self.module._digest(
+            self.module._review_invocation_payload(package),
+            self.module.EvidenceError,
+        )
+        without_hash = dict(package)
+        without_hash.pop("packageHash")
+        package["packageHash"] = self.module._digest(
+            without_hash, self.module.EvidenceError
+        )
+        with self.assertRaisesRegex(
+            self.module.EvidenceError,
+            "positiveCheckIds|invariant receipts do not match",
+        ):
+            self.module.validate_review_package(package)
+
+        verdict = pass_verdict(task, package)
+        verdict["architectureReviewBinding"]["architectureContractHash"] = "0" * 64
+        with self.assertRaisesRegex(self.module.EvidenceError, "architectureReviewBinding"):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+    def test_pass_rejects_nonzero_architecture_invariant_receipts(self) -> None:
+        task = valid_architecture_task()
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints.MergeRejected",
+                    "exitCode": 1,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+            ],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        verdict = pass_verdict(task, package)
+        with self.assertRaisesRegex(self.module.EvidenceError, "non-zero"):
+            self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+    def test_retry_closure_does_not_replace_first_review_architecture_receipts(self) -> None:
+        task = valid_architecture_task()
+        closure = valid_retry_closure()
+        with self.assertRaisesRegex(self.module.EvidenceError, "negative check"):
+            self.module.build_review_package(
+                task,
+                BASE_SHA,
+                PRODUCT_HASH,
+                DIFF_HASH,
+                [
+                    {
+                        "command": "python3 -m unittest tests.test_settings_entrypoints",
+                        "exitCode": 0,
+                        "outputHash": OUTPUT_HASH,
+                        "checkedAt": "2026-07-12T00:00:00Z",
+                    }
+                ],
+                executor_context_id="executor-context-1",
+                validator_context_id="validator-context-1",
+                consecutive_retry_count=2,
+                retry_closure=closure,
             )
 
     def test_runner_allows_reasoned_not_applicable_without_ownership_data(self) -> None:

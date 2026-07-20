@@ -27,6 +27,10 @@ contract uses an evidence-led adversarial posture instead.
 - Attempt at least one counterexample for every non-trivial invariant. Prefer a
   focused executable check; when execution is impossible, give a bounded causal
   trace from input and state to the incorrect observable result.
+- For tasks with an applicable architecture contract, inspect every
+  PAGE/CAP/FLOW/INV stable ID before PASS. Confirm page ownership, independent
+  entrypoints, required/auxiliary/forbidden capability boundaries, and both the
+  positive and negative invariant checks named by the review package.
 - For every created or restored workflow task/state/event, trace one complete
   producer-to-consumer path. Creating a row is insufficient evidence: prove the
   normal downstream command recognizes the exact type, aggregate identity, and
@@ -55,5 +59,8 @@ non-blocking future observation outside the verdict.
 `RETRY` contains all evidence-backed findings from the complete sweep, not only
 the first failure. `PASS` means the Validator attempted the adversarial sweep,
 found no evidence-backed blocking defect, every acceptance criterion passed,
-all required checks exited zero, and the product hash remained unchanged. It
-does not mean the repository is globally clean or ideally designed.
+all required checks exited zero, any applicable architecture positive/negative
+invariant receipts exited zero, and the product hash remained unchanged. Retry
+closure can prove a repaired retry loop, but it does not replace the first
+review sweep over the architecture binding. PASS does not mean the repository
+is globally clean or ideally designed.
