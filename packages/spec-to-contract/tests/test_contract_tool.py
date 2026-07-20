@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from copy import deepcopy
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -103,6 +105,17 @@ class ContractToolTest(unittest.TestCase):
         contract["tasks"][0]["status"] = "passed"
         with self.assertRaisesRegex(contract_tool.ContractError, "runtime state"):
             contract_tool._stamp(contract, root)
+
+    def test_declared_schema_key_drift_fails_closed(self) -> None:
+        schema = json.loads(
+            contract_tool.DECLARED_SCHEMA_PATH.read_text(encoding="utf-8")
+        )
+        drifted = deepcopy(schema)
+        drifted["$defs"]["task"]["required"].remove("definitionHash")
+        with self.assertRaisesRegex(
+            contract_tool.ContractError, r"declared schema \$defs.task.required drifted"
+        ):
+            contract_tool._validate_declared_schema(drifted)
 
 
 if __name__ == "__main__":
