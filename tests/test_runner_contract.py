@@ -267,6 +267,26 @@ class RunnerContractTests(unittest.TestCase):
             "packages/studio-runner/scripts/runner_contract.py",
         )
 
+    def review_gate_payload(self) -> tuple[dict, dict, dict]:
+        task = valid_task()
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [
+                {
+                    "command": task["checks"][0],
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                }
+            ],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        return task, package, pass_verdict(task, package)
+
     def test_validator_verdict_template_tracks_required_role_contract(self) -> None:
         schema = json.loads(
             Path("packages/studio-runner/schemas/verdict.schema.json").read_text(
@@ -1067,6 +1087,185 @@ class RunnerContractTests(unittest.TestCase):
         with self.assertRaises(self.module.EvidenceError):
             self.module.validate_verdict(package, verdict, PRODUCT_HASH)
 
+    def test_review_gate_decision_is_shared_by_complete_commit_and_finalize(self) -> None:
+        _task, package, verdict = self.review_gate_payload()
+
+        decisions = [
+            self.module.can_complete(package, verdict, PRODUCT_HASH),
+            self.module.can_commit(package, verdict, PRODUCT_HASH),
+            self.module.can_finalize(package, verdict, PRODUCT_HASH),
+        ]
+
+        self.assertEqual([item["gate"] for item in decisions], ["complete", "commit", "finalize"])
+        self.assertTrue(all(item["allowed"] for item in decisions))
+        self.assertEqual({item["decisionHash"] for item in decisions}, {decisions[0]["decisionHash"]})
+        self.assertEqual({item["verdictHash"] for item in decisions}, {decisions[0]["verdictHash"]})
+
+    def test_review_gate_fails_closed_for_missing_verdict_or_unavailable_reviewer(self) -> None:
+        _task, package, _verdict = self.review_gate_payload()
+
+        missing = self.module.can_complete(package, None, PRODUCT_HASH)
+        unavailable = self.module.can_complete(
+            package,
+            pass_verdict(valid_task(), package),
+            PRODUCT_HASH,
+            reviewer_available=False,
+        )
+
+        self.assertFalse(missing["allowed"])
+        self.assertEqual(missing["reason"], "missing-verdict")
+        self.assertFalse(unavailable["allowed"])
+        self.assertEqual(unavailable["reason"], "reviewer-unavailable")
+
+    def test_review_gate_fails_closed_for_review_attack_inputs(self) -> None:
+        task, package, verdict = self.review_gate_payload()
+
+        same_context_package = json.loads(json.dumps(package))
+        same_context_package["validatorContextId"] = same_context_package["executorContextId"]
+        same_context_package["validatorInvocationHash"] = self.module._digest(
+            self.module._review_invocation_payload(same_context_package),
+            self.module.EvidenceError,
+        )
+        without_hash = dict(same_context_package)
+        without_hash.pop("packageHash")
+        same_context_package["packageHash"] = self.module._digest(
+            without_hash,
+            self.module.EvidenceError,
+        )
+
+        mutable_verdict = json.loads(json.dumps(verdict))
+        mutable_verdict["productSourceReadOnly"] = False
+
+        nonzero_package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [
+                {
+                    "command": task["checks"][0],
+                    "exitCode": 1,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                }
+            ],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        nonzero_verdict = pass_verdict(task, nonzero_package)
+
+        raw_output_package = json.loads(json.dumps(package))
+        raw_output_package["checks"][0]["stdout"] = "raw output must not be evidence"
+        rehash_review_package(self.module, raw_output_package)
+
+        retry_verdict = {
+            "verdict": "RETRY",
+            "isolatedContext": True,
+            "productSourceReadOnly": True,
+            "committed": False,
+            "taskId": task["id"],
+            "definitionHash": task["definitionHash"],
+            "baseSha": BASE_SHA,
+            "productHash": PRODUCT_HASH,
+            "diffHash": DIFF_HASH,
+            "acceptance": [{"index": 0, "status": "fail", "evidenceRefs": ["check-0"]}],
+            "reviewItems": [{
+                "severity": "high",
+                "file": "src/a.py",
+                "line": 1,
+                "problem": "Open review item blocks completion.",
+                "codeEvidence": "The evidence shows a failed acceptance path.",
+                "reproductionOrReasoning": "The Validator produced a retry finding.",
+                "evidenceRefs": ["check-0"],
+                "fixDirection": "Repair and request a fresh Validator pass.",
+                "acceptanceCheck": "Rerun the focused check after repair.",
+            }],
+            **validator_bindings(package),
+        }
+
+        cases = [
+            ("same-context", same_context_package, verdict, PRODUCT_HASH),
+            ("non-read-only", package, mutable_verdict, PRODUCT_HASH),
+            ("stale-product-hash", package, verdict, "f" * 64),
+            ("nonzero-check", nonzero_package, nonzero_verdict, PRODUCT_HASH),
+            ("raw-output", raw_output_package, verdict, PRODUCT_HASH),
+            ("open-review-item", package, retry_verdict, PRODUCT_HASH),
+        ]
+        for name, candidate_package, candidate_verdict, current_hash in cases:
+            with self.subTest(name=name):
+                decision = self.module.can_complete(
+                    candidate_package,
+                    candidate_verdict,
+                    current_hash,
+                )
+                self.assertFalse(decision["allowed"])
+
+    def test_spoof_lifecycle_event_names_and_direct_status_write_bypass_reject(self) -> None:
+        _task, package, verdict = self.review_gate_payload()
+        for forged_gate in (
+            "TaskCompleted",
+            "Stop",
+            "SubagentStart",
+            "SubagentStop",
+            "ConfigChange",
+            "direct-status-write-complete",
+        ):
+            with self.subTest(forged_gate=forged_gate), self.assertRaises(
+                self.module.EvidenceError
+            ):
+                self.module.review_gate_decision(
+                    package,
+                    verdict,
+                    PRODUCT_HASH,
+                    gate=forged_gate,
+                )
+
+    def test_stale_pass_reuse_rejects_mutated_source_after_pass(self) -> None:
+        _task, package, verdict = self.review_gate_payload()
+
+        stale = self.module.can_commit(package, verdict, "f" * 64)
+
+        self.assertFalse(stale["allowed"])
+        self.assertIn("product source changed after", stale["reason"])
+
+    def test_disable_reviewer_and_provider_config_mismatch_reject(self) -> None:
+        _task, package, verdict = self.review_gate_payload()
+
+        disabled = self.module.can_complete(
+            package,
+            verdict,
+            PRODUCT_HASH,
+            reviewer_available=False,
+        )
+        self.assertFalse(disabled["allowed"])
+        self.assertEqual(disabled["reason"], "reviewer-unavailable")
+
+        provider_config_mismatch = json.loads(json.dumps(package))
+        provider_config_mismatch["validatorPolicy"]["confirmationBiasGuard"] = False
+        provider_config_mismatch["validatorInvocationHash"] = self.module._digest(
+            self.module._review_invocation_payload(provider_config_mismatch),
+            self.module.EvidenceError,
+        )
+        rehash_review_package(self.module, provider_config_mismatch)
+        decision = self.module.can_complete(
+            provider_config_mismatch,
+            verdict,
+            PRODUCT_HASH,
+        )
+        self.assertFalse(decision["allowed"])
+        self.assertIn("validatorPolicy", decision["reason"])
+
+    def test_raw_output_only_evidence_rejects_with_dedicated_reason(self) -> None:
+        _task, package, verdict = self.review_gate_payload()
+        raw_output_only = json.loads(json.dumps(package))
+        raw_output_only["checks"][0]["stdout"] = "raw output must not be evidence"
+        rehash_review_package(self.module, raw_output_only)
+
+        decision = self.module.can_complete(raw_output_only, verdict, PRODUCT_HASH)
+
+        self.assertFalse(decision["allowed"])
+        self.assertIn("raw check output is not review evidence", decision["reason"])
+
     def test_interrupted_work_recovers_to_deferred_or_paused(self) -> None:
         self.assertEqual(
             self.module.recover_interrupted("building", True, True), "deferred"
@@ -1240,6 +1439,90 @@ class RunnerContractTests(unittest.TestCase):
                 verdict=valid_pass,
                 **{**common, "candidate_paths": ["src/outside.py"]},
             )
+
+    def test_commit_and_finalize_paths_consume_shared_review_gate(self) -> None:
+        task = valid_task()
+        package = self.module.build_review_package(
+            task,
+            "a" * 40,
+            "b" * 64,
+            "c" * 64,
+            [{"command": task["checks"][0], "exitCode": 0, "outputHash": OUTPUT_HASH, "checkedAt": "2026-07-12T00:00:00Z"}],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+        verdict = pass_verdict(task, package)
+        common = {
+            "change_id": "CHG-001",
+            "receipt_id": "RCP-001",
+            "review_package": package,
+            "verdict": verdict,
+            "candidate_paths": task["scopeFiles"],
+            "metadata_paths": [".project-control/receipt.json"],
+            "base_sha": "a" * 40,
+            "candidate_product_hash": "b" * 64,
+            "candidate_diff_hash": "c" * 64,
+        }
+
+        original_can_commit = self.module.can_commit
+        self.module.can_commit = lambda *_args, **_kwargs: {
+            "allowed": False,
+            "reason": "test-block",
+        }
+        try:
+            with self.assertRaisesRegex(self.module.EvidenceError, "commit gate denied"):
+                self.module.build_commit_plan(task, **common)
+        finally:
+            self.module.can_commit = original_can_commit
+
+        plan = self.module.build_commit_plan(task, **common)
+        commit_a_sha = "d" * 40
+        evidence = {
+            "verdictHash": plan["verdictHash"],
+            "commitA": {
+                "sha": commit_a_sha,
+                "parentSha": plan["baseSha"],
+                "productHash": plan["candidateProductHash"],
+                "diffHash": plan["candidateDiffHash"],
+                "paths": plan["commitA"]["paths"],
+                "message": "candidate\n\n" + "\n".join(plan["commitA"]["messageBindings"]),
+            },
+            "commitB": {
+                "sha": "e" * 40,
+                "parentSha": commit_a_sha,
+                "productHash": plan["candidateProductHash"],
+                "paths": plan["commitB"]["paths"],
+                "message": "metadata\n\n" + "\n".join(
+                    [*plan["commitB"]["messageBindings"], f"Commit-A: {commit_a_sha}"]
+                ),
+                "receipt": {
+                    "schemaVersion": 1,
+                    "receiptId": plan["receiptId"],
+                    "taskId": plan["taskId"],
+                    "changeId": plan["changeId"],
+                    "verdictHash": plan["verdictHash"],
+                    "productCommitSha": commit_a_sha,
+                    "candidateProductHash": plan["candidateProductHash"],
+                    "candidateDiffHash": plan["candidateDiffHash"],
+                },
+            },
+        }
+        original_can_finalize = self.module.can_finalize
+        self.module.can_finalize = lambda *_args, **_kwargs: {
+            "allowed": False,
+            "reason": "test-block",
+        }
+        try:
+            with self.assertRaisesRegex(self.module.EvidenceError, "finalize gate denied"):
+                self.module.validate_commit_evidence(
+                    plan,
+                    package,
+                    verdict,
+                    evidence,
+                    current_product_hash="b" * 64,
+                )
+        finally:
+            self.module.can_finalize = original_can_finalize
 
     def test_commit_evidence_rejects_duplicate_or_non_trailer_bindings(self) -> None:
         task = valid_task()
