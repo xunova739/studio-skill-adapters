@@ -539,8 +539,25 @@ def _task_definition_hash(
     payload = deepcopy(task)
     payload.pop("definitionHash", None)
     bound_hashes: dict[str, str] = {}
-    for index, ref in enumerate(payload.get("sourceRefs", [])):
-        path, _ = _split_source_ref(ref, f"task.sourceRefs[{index}]")
+
+    source_refs = list(payload.get("sourceRefs", []))
+
+    def collect_architecture_refs(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, nested in value.items():
+                if key == "sourceRefs" and isinstance(nested, list):
+                    source_refs.extend(nested)
+                else:
+                    collect_architecture_refs(nested)
+        elif isinstance(value, list):
+            for nested in value:
+                collect_architecture_refs(nested)
+
+    if "architectureContract" in payload:
+        collect_architecture_refs(payload["architectureContract"])
+
+    for index, ref in enumerate(source_refs):
+        path, _ = _split_source_ref(ref, f"task.boundSourceRefs[{index}]")
         if path not in source_hashes:
             raise ContractError(f"sourceRef points to undeclared source artifact: {path}")
         bound_hashes[path] = source_hashes[path]

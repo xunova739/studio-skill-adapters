@@ -204,6 +204,26 @@ class ContractToolTest(unittest.TestCase):
             ),
         )
 
+    def test_architecture_source_content_is_hash_bound(self) -> None:
+        temporary, root = self.project()
+        self.addCleanup(temporary.cleanup)
+        contract = self.contract()
+        contract["tasks"][0]["architectureContract"] = architecture_contract()
+
+        baseline = contract_tool._stamp(contract, root)
+        architecture_path = root / "architecture.md"
+        architecture_path.write_text(
+            architecture_path.read_text(encoding="utf-8")
+            + "\nThe workbench and analytics board remain independent entrypoints.\n",
+            encoding="utf-8",
+        )
+        changed = contract_tool._stamp(contract, root)
+
+        self.assertNotEqual(
+            baseline["tasks"][0]["definitionHash"],
+            changed["tasks"][0]["definitionHash"],
+        )
+
     def test_applicable_architecture_contract_requires_complete_evidence(self) -> None:
         temporary, root = self.project()
         self.addCleanup(temporary.cleanup)
