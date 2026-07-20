@@ -76,6 +76,22 @@ _ENVIRONMENT_REQUIREMENTS = {"disposable-database"}
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _GIT_SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 _SEMANTIC_CONFLICT_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_PAGE_ID_RE = re.compile(r"^PAGE-[A-Z0-9][A-Z0-9._-]{0,127}$")
+_CAP_ID_RE = re.compile(r"^CAP-[A-Z0-9][A-Z0-9._-]{0,127}$")
+_FLOW_ID_RE = re.compile(r"^FLOW-[A-Z0-9][A-Z0-9._-]{0,127}$")
+_INV_ID_RE = re.compile(r"^INV-[A-Z0-9][A-Z0-9._-]{0,127}$")
+_ARCHITECTURE_CONTRACT_APPLICABLE_KEYS = {
+    "applicability",
+    "reason",
+    "sourceRefs",
+    "technicalSearchAliases",
+    "pageOwnership",
+    "entrypoints",
+    "businessFlowIds",
+    "capabilitySets",
+    "invariantChecks",
+}
+_ARCHITECTURE_CONTRACT_NOT_APPLICABLE_KEYS = {"applicability", "reason"}
 _DATABASE_MANIFEST_PREFIXES = (
     ("db", "manifests"),
     ("database", "manifests"),
@@ -561,6 +577,235 @@ def _validate_scope_files_for_role(
             )
 
 
+def _stable_architecture_id(
+    value: Any,
+    label: str,
+    pattern: re.Pattern[str],
+) -> str:
+    stable_id = _nonempty_string(value, label, MissionError)
+    if not pattern.fullmatch(stable_id):
+        raise MissionError(f"{label} must be a stable PAGE/CAP/FLOW/INV architecture ID")
+    return stable_id
+
+
+def _validate_architecture_source_refs(value: Any, label: str) -> list[str]:
+    refs = _string_list(value, label, MissionError)
+    for index, ref in enumerate(refs):
+        source_ref = _nonempty_string(ref, f"{label}[{index}]", MissionError)
+        if "#" not in source_ref:
+            raise MissionError(f"{label}[{index}] must use source#PAGE/CAP/FLOW/INV")
+    return refs
+
+
+def _validate_page_ownership(value: Any, label: str) -> tuple[set[str], set[str]]:
+    ownership = _exact_fields(
+        value,
+        label,
+        {"ownerPageId", "ownedPageIds", "independentEntrypoints"},
+        MissionError,
+    )
+    owner = _stable_architecture_id(
+        ownership["ownerPageId"], f"{label}.ownerPageId", _PAGE_ID_RE
+    )
+    owned = {
+        _stable_architecture_id(item, f"{label}.ownedPageIds[{index}]", _PAGE_ID_RE)
+        for index, item in enumerate(
+            _string_list(ownership["ownedPageIds"], f"{label}.ownedPageIds", MissionError)
+        )
+    }
+    independent = {
+        _stable_architecture_id(
+            item, f"{label}.independentEntrypoints[{index}]", _PAGE_ID_RE
+        )
+        for index, item in enumerate(
+            _string_list(
+                ownership["independentEntrypoints"],
+                f"{label}.independentEntrypoints",
+                MissionError,
+            )
+        )
+    }
+    if owner not in owned:
+        raise MissionError(f"{label} page owner conflict: ownerPageId must be owned")
+    if not independent <= owned:
+        raise MissionError(
+            f"{label} page owner conflict: independent entrypoints must be owned pages"
+        )
+    if len(independent) < 2:
+        raise MissionError(
+            f"{label} must preserve two independent entrypoints; page merge/alias-only acceptance is rejected"
+        )
+    return owned, independent
+
+
+def _validate_architecture_entrypoints(
+    value: Any,
+    label: str,
+    owned_pages: set[str],
+    independent_pages: set[str],
+) -> None:
+    if not isinstance(value, list) or not value:
+        raise MissionError(f"{label} must be a non-empty array")
+    seen: set[str] = set()
+    for index, entry in enumerate(value):
+        item_label = f"{label}[{index}]"
+        item = _exact_fields(
+            entry, item_label, {"pageId", "route", "sourceRefs"}, MissionError
+        )
+        page_id = _stable_architecture_id(
+            item["pageId"], f"{item_label}.pageId", _PAGE_ID_RE
+        )
+        if page_id in seen:
+            raise MissionError(f"{label} must not contain duplicate PAGE IDs")
+        seen.add(page_id)
+        _nonempty_string(item["route"], f"{item_label}.route", MissionError)
+        _validate_architecture_source_refs(
+            item["sourceRefs"], f"{item_label}.sourceRefs"
+        )
+    if not owned_pages <= seen:
+        raise MissionError(f"{label} must include every page ownership PAGE ID")
+    if not independent_pages <= seen:
+        raise MissionError(
+            f"{label} must preserve separate independent entrypoints before implementation"
+        )
+
+
+def _validate_architecture_capability_sets(value: Any, label: str) -> None:
+    capabilities = _exact_fields(
+        value,
+        label,
+        {
+            "requiredCapabilities",
+            "allowedAuxiliaryCapabilities",
+            "forbiddenCapabilities",
+        },
+        MissionError,
+    )
+    required = {
+        _stable_architecture_id(
+            item, f"{label}.requiredCapabilities[{index}]", _CAP_ID_RE
+        )
+        for index, item in enumerate(
+            _string_list(
+                capabilities["requiredCapabilities"],
+                f"{label}.requiredCapabilities",
+                MissionError,
+            )
+        )
+    }
+    auxiliary = {
+        _stable_architecture_id(
+            item, f"{label}.allowedAuxiliaryCapabilities[{index}]", _CAP_ID_RE
+        )
+        for index, item in enumerate(
+            _string_list(
+                capabilities["allowedAuxiliaryCapabilities"],
+                f"{label}.allowedAuxiliaryCapabilities",
+                MissionError,
+                allow_empty=True,
+            )
+        )
+    }
+    forbidden = {
+        _stable_architecture_id(
+            item, f"{label}.forbiddenCapabilities[{index}]", _CAP_ID_RE
+        )
+        for index, item in enumerate(
+            _string_list(
+                capabilities["forbiddenCapabilities"],
+                f"{label}.forbiddenCapabilities",
+                MissionError,
+                allow_empty=True,
+            )
+        )
+    }
+    if required & forbidden:
+        raise MissionError(
+            f"{label} forbidden capability conflicts with a required primary capability"
+        )
+    if auxiliary & forbidden:
+        raise MissionError(
+            f"{label} auxiliary capability cannot become a primary merge excuse"
+        )
+
+
+def _validate_architecture_invariant_checks(value: Any, label: str) -> None:
+    if not isinstance(value, list) or not value:
+        raise MissionError(f"{label} must be a non-empty array")
+    seen: set[str] = set()
+    for index, check in enumerate(value):
+        item_label = f"{label}[{index}]"
+        item = _exact_fields(
+            check,
+            item_label,
+            {"id", "sourceRefs", "positiveChecks", "negativeChecks"},
+            MissionError,
+        )
+        invariant_id = _stable_architecture_id(item["id"], f"{item_label}.id", _INV_ID_RE)
+        if invariant_id in seen:
+            raise MissionError(f"{label} must not contain duplicate INV IDs")
+        seen.add(invariant_id)
+        _validate_architecture_source_refs(
+            item["sourceRefs"], f"{item_label}.sourceRefs"
+        )
+        _string_list(item["positiveChecks"], f"{item_label}.positiveChecks", MissionError)
+        _string_list(item["negativeChecks"], f"{item_label}.negativeChecks", MissionError)
+
+
+def _validate_architecture_contract(value: Any, label: str) -> None:
+    contract = _mapping(value, label, MissionError)
+    applicability = contract.get("applicability")
+    if applicability == "not-applicable":
+        ownership_keys = set(contract) - _ARCHITECTURE_CONTRACT_NOT_APPLICABLE_KEYS
+        if ownership_keys:
+            raise MissionError(
+                f"{label} not-applicable must not contain ownership data: {sorted(ownership_keys)}"
+            )
+        _exact_fields(
+            contract,
+            label,
+            _ARCHITECTURE_CONTRACT_NOT_APPLICABLE_KEYS,
+            MissionError,
+        )
+        _nonempty_string(contract["reason"], f"{label}.reason", MissionError)
+        return
+    if applicability != "applicable":
+        raise MissionError(f"{label}.applicability is invalid")
+    _exact_fields(
+        contract,
+        label,
+        _ARCHITECTURE_CONTRACT_APPLICABLE_KEYS,
+        MissionError,
+    )
+    if contract["reason"] is not None:
+        raise MissionError(f"{label}.reason must be null when applicable")
+    _validate_architecture_source_refs(contract["sourceRefs"], f"{label}.sourceRefs")
+    _string_list(
+        contract["technicalSearchAliases"],
+        f"{label}.technicalSearchAliases",
+        MissionError,
+    )
+    owned_pages, independent_pages = _validate_page_ownership(
+        contract["pageOwnership"], f"{label}.pageOwnership"
+    )
+    _validate_architecture_entrypoints(
+        contract["entrypoints"],
+        f"{label}.entrypoints",
+        owned_pages,
+        independent_pages,
+    )
+    for index, item in enumerate(
+        _string_list(contract["businessFlowIds"], f"{label}.businessFlowIds", MissionError)
+    ):
+        _stable_architecture_id(item, f"{label}.businessFlowIds[{index}]", _FLOW_ID_RE)
+    _validate_architecture_capability_sets(
+        contract["capabilitySets"], f"{label}.capabilitySets"
+    )
+    _validate_architecture_invariant_checks(
+        contract["invariantChecks"], f"{label}.invariantChecks"
+    )
+
+
 def _validate_task(task: Mapping[str, Any], *, require_hash: bool = True) -> dict[str, Any]:
     task_object = _mapping(task, "task", MissionError)
     required = {
@@ -585,6 +830,7 @@ def _validate_task(task: Mapping[str, Any], *, require_hash: bool = True) -> dic
         "environmentRequirements",
         "minimumCheckLevel",
         "semanticConflictKeys",
+        "architectureContract",
     }
     unknown = sorted(set(task_object) - allowed)
     if unknown:
@@ -639,6 +885,11 @@ def _validate_task(task: Mapping[str, Any], *, require_hash: bool = True) -> dic
             raise MissionError(
                 "task.semanticConflictKeys must contain at most 16 bounded classification keys"
             )
+    if "architectureContract" in task_object:
+        _validate_architecture_contract(
+            task_object["architectureContract"],
+            "task.architectureContract",
+        )
 
     if require_hash:
         supplied = _nonempty_string(

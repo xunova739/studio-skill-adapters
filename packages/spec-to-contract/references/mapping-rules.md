@@ -117,7 +117,45 @@ route:<route-name>
 对照正常生产者、恢复/补偿生产者和下游消费者的精确值。不一致时由
 Task Context Provider 生成 hash-bound `semantic-contract-compatibility` 事件，而不得仅留在对话里。
 
-## 六、弱模型保护
+## 六、页面归属与稳定架构 ID
+
+当 Task 会影响页面、导航入口、主能力或业务流程时，compiler 必须写入
+`architectureContract`，并且 `applicability` 必须是 `applicable`。非页面 /
+非能力 / 非流程 Task 可以整体省略 legacy 合同，或显式写
+`applicability: not-applicable` 加 `reason`；not-applicable 不得携带
+`pageOwnership`、`entrypoints`、`capabilitySets` 或 `invariantChecks` 等 ownership 数据。
+
+稳定 ID 代表业务架构身份，不代表文件名或路由别名：
+
+Stable PAGE/CAP/FLOW/INV IDs are product architecture IDs, not filename aliases.
+
+- `PAGE-*`：产品页面或独立业务入口；
+- `CAP-*`：页面必须保留、可辅助使用或明确禁止变成主入口的能力；
+- `FLOW-*`：跨页面或跨角色的业务流；
+- `INV-*`：不可被实现合并、替换、降级、重定向或别名化绕过的不变量。
+
+`technicalSearchAliases` / searchAliases 只用于搜索扩展，例如组件名、route、旧文件名。
+实现权威必须绑定到 `sourceRefs`、PAGE/CAP/FLOW/INV 稳定 ID 和可执行证据；
+技术 alias 不能替代稳定 ID，也不能把两个独立入口当成同一页面验收。
+
+`pageOwnership.ownerPageId` 必须出现在 `ownedPageIds` 中；每个
+`independentEntrypoints` 都必须有独立 `entrypoints`。任何 merge、replace、
+demote 或 redirect 独立 page/entrypoint 的做法都必须 fail before implementation，
+即 page owner contradiction / conflict 是 preflight blocker，而不是实现后的评审建议。
+An upper architecture contract contradiction is a preflight block and must fail
+before implementation; merge page entrypoint, replace page entrypoint, demote
+page entrypoint, or redirect page entrypoint is forbidden when the pages are
+declared independent.
+
+`capabilitySets` 必须把 `requiredCapabilities`、`allowedAuxiliaryCapabilities`
+和 `forbiddenCapabilities` 分开。missing required capability fails；forbidden
+capability fails；allowedAuxiliary capability cannot become a primary merge excuse。
+
+`invariantChecks` 必须为每个 `INV-*` 绑定 sourceRefs，并在 first review attempt
+提供 executable positiveChecks 和 negativeChecks。正向检查证明原本拥有的入口和能力
+仍可用；负向检查证明页面合并、入口别名化或 forbidden capability 变主能力会被拒绝。
+
+## 七、弱模型保护
 
 - 给 Builder 的上下文只包含当前 Task、引用章节和现有模式，不给整套可随意改写的 PRD。
 - `scopeFiles` 是写入 allowlist，不是阅读清单。Builder/Validator 必须由 Task

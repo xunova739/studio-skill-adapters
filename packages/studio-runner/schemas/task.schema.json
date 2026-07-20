@@ -106,6 +106,181 @@
         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
       }
     },
+    "architectureContract": {
+      "type": "object",
+      "oneOf": [
+        {
+          "required": ["applicability", "reason"],
+          "properties": {
+            "applicability": { "const": "not-applicable" },
+            "reason": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        },
+        {
+          "required": [
+            "applicability",
+            "reason",
+            "sourceRefs",
+            "technicalSearchAliases",
+            "pageOwnership",
+            "entrypoints",
+            "businessFlowIds",
+            "capabilitySets",
+            "invariantChecks"
+          ],
+          "properties": {
+            "applicability": { "const": "applicable" },
+            "reason": { "type": "null" },
+            "sourceRefs": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "technicalSearchAliases": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "pageOwnership": {
+              "type": "object",
+              "required": ["ownerPageId", "ownedPageIds", "independentEntrypoints"],
+              "properties": {
+                "ownerPageId": {
+                  "type": "string",
+                  "pattern": "^PAGE-[A-Z0-9][A-Z0-9._-]{0,127}$"
+                },
+                "ownedPageIds": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^PAGE-[A-Z0-9][A-Z0-9._-]{0,127}$"
+                  }
+                },
+                "independentEntrypoints": {
+                  "type": "array",
+                  "minItems": 2,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^PAGE-[A-Z0-9][A-Z0-9._-]{0,127}$"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "entrypoints": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "object",
+                "required": ["pageId", "route", "sourceRefs"],
+                "properties": {
+                  "pageId": {
+                    "type": "string",
+                    "pattern": "^PAGE-[A-Z0-9][A-Z0-9._-]{0,127}$"
+                  },
+                  "route": { "type": "string", "minLength": 1 },
+                  "sourceRefs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": { "type": "string", "minLength": 1 }
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "businessFlowIds": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^FLOW-[A-Z0-9][A-Z0-9._-]{0,127}$"
+              }
+            },
+            "capabilitySets": {
+              "type": "object",
+              "required": [
+                "requiredCapabilities",
+                "allowedAuxiliaryCapabilities",
+                "forbiddenCapabilities"
+              ],
+              "properties": {
+                "requiredCapabilities": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^CAP-[A-Z0-9][A-Z0-9._-]{0,127}$"
+                  }
+                },
+                "allowedAuxiliaryCapabilities": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^CAP-[A-Z0-9][A-Z0-9._-]{0,127}$"
+                  }
+                },
+                "forbiddenCapabilities": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^CAP-[A-Z0-9][A-Z0-9._-]{0,127}$"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "invariantChecks": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "object",
+                "required": ["id", "sourceRefs", "positiveChecks", "negativeChecks"],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Stable INV-* architectureInvariants identifier, not a filename alias.",
+                    "pattern": "^INV-[A-Z0-9][A-Z0-9._-]{0,127}$"
+                  },
+                  "sourceRefs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": { "type": "string", "minLength": 1 }
+                  },
+                  "positiveChecks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": { "type": "string", "minLength": 1 }
+                  },
+                  "negativeChecks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": { "type": "string", "minLength": 1 }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "priority": { "type": "integer", "minimum": 1 },
     "definitionHash": { "type": "string", "minLength": 1 }
   },

@@ -68,6 +68,39 @@ class SpecToContractPackageTests(unittest.TestCase):
             "\n".join(part for part in (completed.stdout, completed.stderr) if part),
         )
 
+    def test_compiler_and_runner_expose_same_architecture_contract_terms(self) -> None:
+        compiler_schema = (
+            REPO_ROOT / "packages/spec-to-contract/schemas/implementation-contract.schema.json"
+        ).read_text(encoding="utf-8")
+        runner_schema = (
+            REPO_ROOT / "packages/studio-runner/schemas/task.schema.json"
+        ).read_text(encoding="utf-8")
+        compiler = (
+            REPO_ROOT / "packages/spec-to-contract/scripts/contract_tool.py"
+        ).read_text(encoding="utf-8")
+        runner = (
+            REPO_ROOT / "packages/studio-runner/scripts/runner_contract.py"
+        ).read_text(encoding="utf-8")
+        for required in (
+            "architectureContract",
+            "pageOwnership",
+            "ownerPageId",
+            "technicalSearchAliases",
+            "requiredCapabilities",
+            "allowedAuxiliaryCapabilities",
+            "forbiddenCapabilities",
+            "positiveChecks",
+            "negativeChecks",
+            "PAGE-",
+            "CAP-",
+            "FLOW-",
+            "INV-",
+        ):
+            self.assertIn(required, compiler_schema)
+            self.assertIn(required, runner_schema)
+            self.assertIn(required, compiler)
+            self.assertIn(required, runner)
+
 
 if __name__ == "__main__":
     unittest.main()

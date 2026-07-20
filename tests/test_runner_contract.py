@@ -105,6 +105,57 @@ def valid_task(task_id: str = "task-a") -> dict:
     return task
 
 
+def valid_architecture_contract() -> dict:
+    return {
+        "applicability": "applicable",
+        "reason": None,
+        "sourceRefs": ["architecture.md#PAGE-SETTINGS", "architecture.md#INV-SETTINGS-SEPARATE"],
+        "technicalSearchAliases": ["settings route", "SettingsPage"],
+        "pageOwnership": {
+            "ownerPageId": "PAGE-SETTINGS",
+            "ownedPageIds": ["PAGE-SETTINGS", "PAGE-AUDIT"],
+            "independentEntrypoints": ["PAGE-SETTINGS", "PAGE-AUDIT"],
+        },
+        "entrypoints": [
+            {
+                "pageId": "PAGE-SETTINGS",
+                "route": "/settings",
+                "sourceRefs": ["architecture.md#PAGE-SETTINGS"],
+            },
+            {
+                "pageId": "PAGE-AUDIT",
+                "route": "/audit",
+                "sourceRefs": ["architecture.md#PAGE-AUDIT"],
+            },
+        ],
+        "businessFlowIds": ["FLOW-SETTINGS-UPDATE"],
+        "capabilitySets": {
+            "requiredCapabilities": ["CAP-SETTINGS-EDIT"],
+            "allowedAuxiliaryCapabilities": ["CAP-AUDIT-READ"],
+            "forbiddenCapabilities": ["CAP-AUDIT-PRIMARY-MERGE"],
+        },
+        "invariantChecks": [
+            {
+                "id": "INV-SETTINGS-SEPARATE",
+                "sourceRefs": ["architecture.md#INV-SETTINGS-SEPARATE"],
+                "positiveChecks": ["python3 -m unittest tests.test_settings_entrypoints"],
+                "negativeChecks": ["python3 -m unittest tests.test_settings_entrypoints.MergeRejected"],
+            }
+        ],
+    }
+
+
+def valid_architecture_task(task_id: str = "task-architecture") -> dict:
+    task = valid_task(task_id)
+    task["architectureContract"] = valid_architecture_contract()
+    task["semanticConflictKeys"] = ["INV-PAGE-ENTRYPOINT-SEPARATION"]
+    task["definitionHash"] = load_module(
+        "runner_contract_for_architecture_fixture",
+        "packages/studio-runner/scripts/runner_contract.py",
+    ).compute_definition_hash(task)
+    return task
+
+
 def validator_bindings(package: dict) -> dict:
     return {
         "executorContextId": package["executorContextId"],
@@ -266,6 +317,114 @@ class RunnerContractTests(unittest.TestCase):
             [first, second], statuses, valid_mission()
         )
         self.assertEqual(selected["id"], "task-b")
+
+    def test_legacy_task_without_architecture_contract_remains_valid(self) -> None:
+        task = valid_task()
+        selected = self.module.next_ready_task(
+            [task],
+            {"task-a": {"status": "pending"}},
+            valid_mission(),
+        )
+        self.assertNotIn("architectureContract", selected)
+
+    def test_architecture_contract_survives_runner_normalization_and_hashing(self) -> None:
+        task = valid_architecture_task()
+        selected = self.module.next_ready_task(
+            [task],
+            {"task-architecture": {"status": "pending"}},
+            valid_mission(),
+        )
+        self.assertEqual(selected["architectureContract"], task["architectureContract"])
+
+        drifted = json.loads(json.dumps(task))
+        drifted["architectureContract"]["capabilitySets"]["requiredCapabilities"] = [
+            "CAP-AUDIT-READ"
+        ]
+        with self.assertRaisesRegex(self.module.MissionError, "definitionHash"):
+            self.module.next_ready_task(
+                [drifted],
+                {"task-architecture": {"status": "pending"}},
+                valid_mission(),
+            )
+
+    def test_runner_rejects_incomplete_architecture_contract_without_deriving_truth(self) -> None:
+        task = valid_architecture_task()
+        task["architectureContract"]["invariantChecks"][0]["negativeChecks"] = []
+        task["definitionHash"] = self.module.compute_definition_hash(task)
+        with self.assertRaisesRegex(self.module.MissionError, "negativeChecks"):
+            self.module.next_ready_task(
+                [task],
+                {"task-architecture": {"status": "pending"}},
+                valid_mission(),
+            )
+
+    def test_runner_allows_reasoned_not_applicable_without_ownership_data(self) -> None:
+        task = valid_task("task-cli")
+        task["architectureContract"] = {
+            "applicability": "not-applicable",
+            "reason": "CLI packaging task without page, capability, flow, or invariant ownership.",
+        }
+        task["definitionHash"] = self.module.compute_definition_hash(task)
+        selected = self.module.next_ready_task(
+            [task],
+            {"task-cli": {"status": "pending"}},
+            valid_mission(),
+        )
+        self.assertEqual(selected["architectureContract"]["applicability"], "not-applicable")
+
+        task["architectureContract"]["pageOwnership"] = {
+            "ownerPageId": "PAGE-SETTINGS",
+            "ownedPageIds": ["PAGE-SETTINGS"],
+            "independentEntrypoints": ["PAGE-SETTINGS"],
+        }
+        task["definitionHash"] = self.module.compute_definition_hash(task)
+        with self.assertRaisesRegex(self.module.MissionError, "not-applicable"):
+            self.module.next_ready_task(
+                [task],
+                {"task-cli": {"status": "pending"}},
+                valid_mission(),
+            )
+
+    def test_ra_116_page_ownership_merge_and_alias_page_entrypoint_are_rejected(self) -> None:
+        regression_class = (
+            "RA-116 page ownership regression class: merged entrypoint reject and "
+            "alias page entrypoint reject; merge page entrypoint is forbidden; "
+            "upper architecture contract contradiction is a preflight block fail"
+        )
+        self.assertIn("merged entrypoint reject", regression_class)
+        task = valid_architecture_task("RA-116")
+        task["architectureContract"]["pageOwnership"]["independentEntrypoints"] = [
+            "PAGE-SETTINGS"
+        ]
+        task["definitionHash"] = self.module.compute_definition_hash(task)
+        with self.assertRaisesRegex(
+            self.module.MissionError,
+            "page merge/alias-only acceptance is rejected",
+        ):
+            self.module.next_ready_task(
+                [task],
+                {"RA-116": {"status": "pending"}},
+                valid_mission(),
+            )
+
+        task = valid_architecture_task("RA-116")
+        task["architectureContract"]["entrypoints"] = [
+            {
+                "pageId": "PAGE-SETTINGS",
+                "route": "/settings",
+                "sourceRefs": ["architecture.md#PAGE-SETTINGS"],
+            }
+        ]
+        task["definitionHash"] = self.module.compute_definition_hash(task)
+        with self.assertRaisesRegex(
+            self.module.MissionError,
+            "include every page ownership PAGE ID",
+        ):
+            self.module.next_ready_task(
+                [task],
+                {"RA-116": {"status": "pending"}},
+                valid_mission(),
+            )
 
     def test_unsatisfied_dependency_blocks_selection(self) -> None:
         task = valid_task()

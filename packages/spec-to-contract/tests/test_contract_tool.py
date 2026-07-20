@@ -43,11 +43,66 @@ def base_task() -> dict:
     }
 
 
+def architecture_contract() -> dict:
+    return {
+        "applicability": "applicable",
+        "reason": None,
+        "sourceRefs": ["architecture.md#PAGE-SETTINGS", "architecture.md#INV-SETTINGS-SEPARATE"],
+        "technicalSearchAliases": ["settings route", "SettingsPage"],
+        "pageOwnership": {
+            "ownerPageId": "PAGE-SETTINGS",
+            "ownedPageIds": ["PAGE-SETTINGS", "PAGE-AUDIT"],
+            "independentEntrypoints": ["PAGE-SETTINGS", "PAGE-AUDIT"],
+        },
+        "entrypoints": [
+            {
+                "pageId": "PAGE-SETTINGS",
+                "route": "/settings",
+                "sourceRefs": ["architecture.md#PAGE-SETTINGS"],
+            },
+            {
+                "pageId": "PAGE-AUDIT",
+                "route": "/audit",
+                "sourceRefs": ["architecture.md#PAGE-AUDIT"],
+            },
+        ],
+        "businessFlowIds": ["FLOW-SETTINGS-UPDATE"],
+        "capabilitySets": {
+            "requiredCapabilities": ["CAP-SETTINGS-EDIT"],
+            "allowedAuxiliaryCapabilities": ["CAP-AUDIT-READ"],
+            "forbiddenCapabilities": ["CAP-AUDIT-PRIMARY-MERGE"],
+        },
+        "invariantChecks": [
+            {
+                "id": "INV-SETTINGS-SEPARATE",
+                "sourceRefs": ["architecture.md#INV-SETTINGS-SEPARATE"],
+                "positiveChecks": ["python3 -m unittest tests.test_settings_entrypoints"],
+                "negativeChecks": ["python3 -m unittest tests.test_settings_entrypoints.MergeRejected"],
+            }
+        ],
+    }
+
+
 class ContractToolTest(unittest.TestCase):
     def project(self) -> tuple[tempfile.TemporaryDirectory, Path]:
         temporary = tempfile.TemporaryDirectory()
         root = Path(temporary.name)
         (root / "prd.md").write_text("# PRD\n\n## US-001\n", encoding="utf-8")
+        (root / "architecture.md").write_text(
+            "\n".join(
+                [
+                    "# Architecture",
+                    "PAGE-SETTINGS",
+                    "PAGE-AUDIT",
+                    "FLOW-SETTINGS-UPDATE",
+                    "CAP-SETTINGS-EDIT",
+                    "CAP-AUDIT-READ",
+                    "CAP-AUDIT-PRIMARY-MERGE",
+                    "INV-SETTINGS-SEPARATE",
+                ]
+            ),
+            encoding="utf-8",
+        )
         (root / "src").mkdir()
         (root / "src/feature.ts").write_text("export {};\n", encoding="utf-8")
         return temporary, root
@@ -56,7 +111,8 @@ class ContractToolTest(unittest.TestCase):
         return {
             "schemaVersion": 1,
             "sourceArtifacts": [
-                {"kind": "prd", "path": "prd.md", "sha256": "0" * 64}
+                {"kind": "prd", "path": "prd.md", "sha256": "0" * 64},
+                {"kind": "architecture", "path": "architecture.md", "sha256": "0" * 64},
             ],
             "tasks": [base_task()],
         }
@@ -116,6 +172,88 @@ class ContractToolTest(unittest.TestCase):
             contract_tool.ContractError, r"declared schema \$defs.task.required drifted"
         ):
             contract_tool._validate_declared_schema(drifted)
+
+    def test_legacy_task_may_omit_architecture_contract(self) -> None:
+        temporary, root = self.project()
+        self.addCleanup(temporary.cleanup)
+        stamped = contract_tool._stamp(self.contract(), root)
+        self.assertNotIn("architectureContract", stamped["tasks"][0])
+
+    def test_applicable_architecture_contract_is_hash_bound(self) -> None:
+        temporary, root = self.project()
+        self.addCleanup(temporary.cleanup)
+        contract = self.contract()
+        contract["tasks"][0]["architectureContract"] = architecture_contract()
+
+        stamped = contract_tool._stamp(contract, root)
+        baseline_hash = stamped["tasks"][0]["definitionHash"]
+        stamped["tasks"][0]["architectureContract"]["capabilitySets"][
+            "requiredCapabilities"
+        ] = ["CAP-AUDIT-READ"]
+
+        with self.assertRaisesRegex(contract_tool.ContractError, "definitionHash drifted"):
+            contract_tool._validate_contract(stamped, root, check_hash=True)
+        self.assertNotEqual(
+            baseline_hash,
+            contract_tool._task_definition_hash(
+                stamped["tasks"][0],
+                {
+                    source["path"]: source["sha256"]
+                    for source in stamped["sourceArtifacts"]
+                },
+            ),
+        )
+
+    def test_applicable_architecture_contract_requires_complete_evidence(self) -> None:
+        temporary, root = self.project()
+        self.addCleanup(temporary.cleanup)
+        contract = self.contract()
+        contract["tasks"][0]["architectureContract"] = architecture_contract()
+        contract["tasks"][0]["architectureContract"]["invariantChecks"][0][
+            "negativeChecks"
+        ] = []
+
+        with self.assertRaisesRegex(contract_tool.ContractError, "negativeChecks"):
+            contract_tool._stamp(contract, root)
+
+    def test_not_applicable_architecture_contract_forbids_ownership_data(self) -> None:
+        temporary, root = self.project()
+        self.addCleanup(temporary.cleanup)
+        contract = self.contract()
+        contract["tasks"][0]["architectureContract"] = {
+            "applicability": "not-applicable",
+            "reason": "CLI packaging task without page, capability, flow, or invariant ownership.",
+        }
+        stamped = contract_tool._stamp(contract, root)
+        self.assertEqual(
+            stamped["tasks"][0]["architectureContract"]["applicability"],
+            "not-applicable",
+        )
+
+        contract["tasks"][0]["architectureContract"]["pageOwnership"] = {
+            "ownerPageId": "PAGE-SETTINGS",
+            "ownedPageIds": ["PAGE-SETTINGS"],
+            "independentEntrypoints": ["PAGE-SETTINGS"],
+        }
+        with self.assertRaisesRegex(contract_tool.ContractError, "not-applicable"):
+            contract_tool._stamp(contract, root)
+
+    def test_page_owner_and_capability_conflicts_fail_before_implementation(self) -> None:
+        temporary, root = self.project()
+        self.addCleanup(temporary.cleanup)
+        contract = self.contract()
+        contract["tasks"][0]["architectureContract"] = architecture_contract()
+        contract["tasks"][0]["architectureContract"]["pageOwnership"]["ownerPageId"] = "PAGE-MISSING"
+        with self.assertRaisesRegex(contract_tool.ContractError, "page owner conflict"):
+            contract_tool._stamp(contract, root)
+
+        contract = self.contract()
+        contract["tasks"][0]["architectureContract"] = architecture_contract()
+        contract["tasks"][0]["architectureContract"]["capabilitySets"][
+            "forbiddenCapabilities"
+        ] = ["CAP-SETTINGS-EDIT"]
+        with self.assertRaisesRegex(contract_tool.ContractError, "forbidden capability"):
+            contract_tool._stamp(contract, root)
 
 
 if __name__ == "__main__":
