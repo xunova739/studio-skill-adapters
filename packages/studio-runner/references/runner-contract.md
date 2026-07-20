@@ -195,13 +195,17 @@ Runtime status never belongs in the task definition. When conflict keys are
 absent, only the Provider may derive them; Runner does not create a competing
 semantic-conflict algorithm.
 
-When a task carries an applicable `architectureContract`, Runner treats it as
-frozen upstream truth and binds it into the immutable review package as
-`architectureReviewBinding`. The binding includes stable PAGE/CAP/FLOW/INV IDs,
-the architecture contract hash, page ownership hash, entrypoint hash,
-capability boundary hash, invariant IDs, and exact positive/negative check
-receipts. Runner does not infer routes, merge pages, rename capabilities, or
-derive product ownership from implementation files.
+The immutable review package carries the complete `frozenTask` snapshot whose
+`definitionHash` is recomputed before validation. When that task carries an
+applicable `architectureContract`, Runner treats it as frozen upstream truth and
+binds it into the package as `architectureReviewBinding`. The binding includes
+stable PAGE/CAP/FLOW/INV IDs, the architecture contract hash, page ownership
+hash, entrypoint hash, capability boundary hash, invariant IDs, and exact
+positive/negative check receipts. Package validation recomputes this binding
+from `frozenTask + checks + consecutiveRetryCount` and rejects self-consistent
+forgeries that merely rewrite the binding and package hashes. Runner does not
+infer routes, merge pages, rename capabilities, or derive product ownership
+from implementation files.
 
 The Validator verdict must repeat `architectureReviewBinding` exactly. A PASS
 cannot omit the binding, alter its hashes, skip a PAGE/CAP/FLOW/INV stable ID,

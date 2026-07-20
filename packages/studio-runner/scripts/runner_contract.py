@@ -2312,6 +2312,7 @@ def _review_invocation_payload(package: Mapping[str, Any]) -> dict[str, Any]:
         "databaseScopes",
         "requiresApproval",
         "databaseValidationEvidence",
+        "frozenTask",
         "scopeFiles",
         "acceptanceCriteria",
         "checks",
@@ -2589,6 +2590,7 @@ def build_review_package(
         "databaseScopes": deepcopy(normalized_task["databaseScopes"]),
         "requiresApproval": normalized_task["requiresApproval"],
         "databaseValidationEvidence": database_evidence,
+        "frozenTask": deepcopy(normalized_task),
         "scopeFiles": deepcopy(normalized_task["scopeFiles"]),
         "acceptanceCriteria": [
             {"index": index, "criterion": criterion}
@@ -2638,6 +2640,7 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
         "databaseScopes",
         "requiresApproval",
         "databaseValidationEvidence",
+        "frozenTask",
         "scopeFiles",
         "acceptanceCriteria",
         "checks",
@@ -2698,6 +2701,37 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
     )
     if normalized_database_evidence != package_object["databaseValidationEvidence"]:
         raise EvidenceError("databaseValidationEvidence is not canonical")
+    try:
+        frozen_task = _validate_task(package_object["frozenTask"])
+    except MissionError as exc:
+        raise EvidenceError(f"frozenTask is not a valid frozen task: {exc}") from exc
+    expected_task_projection = {
+        "taskId": frozen_task["id"],
+        "definitionHash": frozen_task["definitionHash"],
+        "executionRole": frozen_task["executionRole"],
+        "databaseMode": frozen_task["databaseMode"],
+        "databaseCapabilities": frozen_task["databaseCapabilities"],
+        "databaseScopes": frozen_task["databaseScopes"],
+        "requiresApproval": frozen_task["requiresApproval"],
+        "scopeFiles": frozen_task["scopeFiles"],
+        "acceptanceCriteria": [
+            {"index": index, "criterion": criterion}
+            for index, criterion in enumerate(frozen_task["acceptanceCriteria"])
+        ],
+    }
+    actual_task_projection = {
+        "taskId": package_object["taskId"],
+        "definitionHash": package_object["definitionHash"],
+        "executionRole": package_object["executionRole"],
+        "databaseMode": package_object["databaseMode"],
+        "databaseCapabilities": package_object["databaseCapabilities"],
+        "databaseScopes": package_object["databaseScopes"],
+        "requiresApproval": package_object["requiresApproval"],
+        "scopeFiles": package_object["scopeFiles"],
+        "acceptanceCriteria": package_object["acceptanceCriteria"],
+    }
+    if actual_task_projection != expected_task_projection:
+        raise EvidenceError("review package task projection drifted from frozenTask")
     package_scope_files = _string_list(
         package_object["scopeFiles"], "scopeFiles", EvidenceError, paths=True
     )
@@ -2707,12 +2741,19 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
     normalized_checks = _validated_checks(package_object["checks"])
     if normalized_checks != package_object["checks"]:
         raise EvidenceError("review package check identifiers are not canonical")
+    expected_architecture_binding = _architecture_review_binding(
+        frozen_task,
+        normalized_checks,
+        consecutive_retry_count=package_object["consecutiveRetryCount"],
+    )
     normalized_architecture_binding = _validate_architecture_review_binding(
         package_object["architectureReviewBinding"],
         checks=normalized_checks,
     )
     if normalized_architecture_binding != package_object["architectureReviewBinding"]:
         raise EvidenceError("architectureReviewBinding is not canonical")
+    if normalized_architecture_binding != expected_architecture_binding:
+        raise EvidenceError("architectureReviewBinding drifted from frozenTask")
     normalized_retry_closure = _validate_retry_closure(
         package_object["retryClosure"],
         consecutive_retry_count=package_object["consecutiveRetryCount"],

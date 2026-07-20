@@ -20,6 +20,7 @@
     "databaseScopes",
     "requiresApproval",
     "databaseValidationEvidence",
+    "frozenTask",
     "scopeFiles",
     "acceptanceCriteria",
     "checks",
@@ -78,6 +79,7 @@
         { "$ref": "#/$defs/databaseValidationEvidence" }
       ]
     },
+    "frozenTask": { "$ref": "#/$defs/frozenTask" },
     "scopeFiles": {
       "type": "array",
       "minItems": 1,
@@ -167,6 +169,87 @@
     "flowId": { "type": "string", "pattern": "^FLOW-[A-Z0-9][A-Z0-9._-]{0,127}$" },
     "invariantId": { "type": "string", "pattern": "^INV-[A-Z0-9][A-Z0-9._-]{0,127}$" },
     "checkId": { "type": "string", "pattern": "^check-[0-9]+$" },
+    "frozenTask": {
+      "type": "object",
+      "required": [
+        "id",
+        "dependsOn",
+        "scopeFiles",
+        "acceptanceCriteria",
+        "checks",
+        "externalOnly",
+        "executionRole",
+        "databaseMode",
+        "databaseCapabilities",
+        "databaseScopes",
+        "requiresApproval",
+        "definitionHash"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "dependsOn": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "scopeFiles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "acceptanceCriteria": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "externalOnly": { "type": "boolean" },
+        "executionRole": {
+          "type": "string",
+          "enum": ["code-executor", "database-schema-executor"]
+        },
+        "databaseMode": {
+          "type": "string",
+          "enum": ["none", "migration-provider"]
+        },
+        "databaseCapabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        },
+        "databaseScopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        },
+        "requiresApproval": { "type": "boolean" },
+        "definitionHash": { "$ref": "#/$defs/sha256" },
+        "priority": { "type": "integer", "minimum": 1 },
+        "environmentRequirements": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        },
+        "minimumCheckLevel": {
+          "type": "string",
+          "enum": ["story", "batch", "phase"]
+        },
+        "semanticConflictKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "architectureContract": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
     "architectureReviewBinding": {
       "type": "object",
       "required": [
@@ -278,6 +361,14 @@
               "pageOwnershipHash": { "$ref": "#/$defs/sha256" },
               "entrypointHash": { "$ref": "#/$defs/sha256" },
               "capabilityBoundaryHash": { "$ref": "#/$defs/sha256" },
+              "stableArchitectureIds": {
+                "properties": {
+                  "PAGE": { "minItems": 1 },
+                  "CAP": { "minItems": 1 },
+                  "FLOW": { "minItems": 1 },
+                  "INV": { "minItems": 1 }
+                }
+              },
               "invariantCheckIds": { "minItems": 1 },
               "positiveCheckIds": { "minItems": 1 },
               "negativeCheckIds": { "minItems": 1 },

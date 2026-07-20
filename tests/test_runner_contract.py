@@ -156,6 +156,17 @@ def valid_architecture_task(task_id: str = "task-architecture") -> dict:
     return task
 
 
+def rehash_review_package(module: object, package: dict) -> dict:
+    package["validatorInvocationHash"] = module._digest(
+        module._review_invocation_payload(package),
+        module.EvidenceError,
+    )
+    without_hash = dict(package)
+    without_hash.pop("packageHash", None)
+    package["packageHash"] = module._digest(without_hash, module.EvidenceError)
+    return package
+
+
 def validator_bindings(package: dict) -> dict:
     return {
         "executorContextId": package["executorContextId"],
@@ -389,6 +400,7 @@ class RunnerContractTests(unittest.TestCase):
 
         binding = package["architectureReviewBinding"]
         self.assertEqual(binding["applicability"], "applicable")
+        self.assertEqual(package["frozenTask"], task)
         self.assertEqual(
             binding["stableArchitectureIds"],
             {
@@ -526,25 +538,97 @@ class RunnerContractTests(unittest.TestCase):
             validator_context_id="validator-context-1",
         )
         package["architectureReviewBinding"]["positiveCheckIds"] = []
-        package["validatorInvocationHash"] = self.module._digest(
-            self.module._review_invocation_payload(package),
-            self.module.EvidenceError,
-        )
-        without_hash = dict(package)
-        without_hash.pop("packageHash")
-        package["packageHash"] = self.module._digest(
-            without_hash, self.module.EvidenceError
-        )
+        rehash_review_package(self.module, package)
         with self.assertRaisesRegex(
             self.module.EvidenceError,
             "positiveCheckIds|invariant receipts do not match",
         ):
             self.module.validate_review_package(package)
 
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints.MergeRejected",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+            ],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
         verdict = pass_verdict(task, package)
         verdict["architectureReviewBinding"]["architectureContractHash"] = "0" * 64
         with self.assertRaisesRegex(self.module.EvidenceError, "architectureReviewBinding"):
             self.module.validate_verdict(package, verdict, PRODUCT_HASH)
+
+    def test_architecture_binding_is_recomputed_from_frozen_task_not_package_self_claims(self) -> None:
+        task = valid_architecture_task()
+        package = self.module.build_review_package(
+            task,
+            BASE_SHA,
+            PRODUCT_HASH,
+            DIFF_HASH,
+            [
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+                {
+                    "command": "python3 -m unittest tests.test_settings_entrypoints.MergeRejected",
+                    "exitCode": 0,
+                    "outputHash": OUTPUT_HASH,
+                    "checkedAt": "2026-07-12T00:00:00Z",
+                },
+            ],
+            executor_context_id="executor-context-1",
+            validator_context_id="validator-context-1",
+        )
+
+        forged_stable_ids = json.loads(json.dumps(package))
+        forged_stable_ids["architectureReviewBinding"]["stableArchitectureIds"]["PAGE"] = [
+            "PAGE-SETTINGS"
+        ]
+        rehash_review_package(self.module, forged_stable_ids)
+        with self.assertRaisesRegex(
+            self.module.EvidenceError, "drifted from frozenTask"
+        ):
+            self.module.validate_review_package(forged_stable_ids)
+
+        forged_not_applicable = json.loads(json.dumps(package))
+        forged_not_applicable["frozenTask"]["architectureContract"] = {
+            "applicability": "not-applicable",
+            "reason": "Forged package tries to hide page ownership requirements.",
+        }
+        rehash_review_package(self.module, forged_not_applicable)
+        with self.assertRaisesRegex(
+            self.module.EvidenceError,
+            "definitionHash|frozenTask",
+        ):
+            self.module.validate_review_package(forged_not_applicable)
+
+        forged_attempt = json.loads(json.dumps(package))
+        forged_attempt["architectureReviewBinding"]["reviewAttempt"] = {
+            "index": 2,
+            "kind": "retry",
+        }
+        rehash_review_package(self.module, forged_attempt)
+        with self.assertRaisesRegex(
+            self.module.EvidenceError, "drifted from frozenTask"
+        ):
+            self.module.validate_review_package(forged_attempt)
 
     def test_pass_rejects_nonzero_architecture_invariant_receipts(self) -> None:
         task = valid_architecture_task()
