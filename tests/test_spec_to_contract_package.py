@@ -7,6 +7,13 @@ from module_loader import REPO_ROOT
 
 
 class SpecToContractPackageTests(unittest.TestCase):
+    def test_contract_tool_executes_declared_schema_gate(self) -> None:
+        tool = (
+            REPO_ROOT / "packages/spec-to-contract/scripts/contract_tool.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("implementation-contract.schema.json", tool)
+        self.assertIn("_validate_declared_schema()", tool)
+
     def test_skill_separates_write_scope_from_required_read_context(self) -> None:
         skill = (REPO_ROOT / "packages/spec-to-contract/SKILL.md").read_text(
             encoding="utf-8"

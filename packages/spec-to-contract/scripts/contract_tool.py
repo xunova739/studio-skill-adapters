@@ -15,6 +15,11 @@ from typing import Any
 
 
 SCHEMA_VERSION = 1
+DECLARED_SCHEMA_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "schemas"
+    / "implementation-contract.schema.json"
+)
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 CONFLICT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -81,6 +86,65 @@ VAGUE_ACCEPTANCE = re.compile(
 
 class ContractError(ValueError):
     """A deterministic contract check failed."""
+
+
+def _declared_object_keys(
+    value: Any, expected: set[str], field: str
+) -> None:
+    if not isinstance(value, dict):
+        raise ContractError(f"declared schema {field} must be an object")
+    required = value.get("required")
+    properties = value.get("properties")
+    if not isinstance(required, list) or set(required) != expected:
+        raise ContractError(f"declared schema {field}.required drifted")
+    if not isinstance(properties, dict) or set(properties) != expected:
+        raise ContractError(f"declared schema {field}.properties drifted")
+    if value.get("additionalProperties") is not False:
+        raise ContractError(
+            f"declared schema {field}.additionalProperties must be false"
+        )
+
+
+def _validate_declared_schema(schema: dict[str, Any] | None = None) -> None:
+    """Bind the dependency-free validator to its declared closed JSON Schema.
+
+    The semantic validator below remains authoritative for cross-field and
+    project-file checks. This gate fails closed if the declared structural
+    contract drifts away from the keys and enums that validator executes.
+    """
+    declared = _load_json(DECLARED_SCHEMA_PATH) if schema is None else schema
+    _declared_object_keys(declared, TOP_LEVEL_KEYS, "root")
+
+    properties = declared["properties"]
+    schema_version = properties.get("schemaVersion")
+    if not isinstance(schema_version, dict) or schema_version.get("const") != SCHEMA_VERSION:
+        raise ContractError("declared schema schemaVersion drifted")
+
+    sources = properties.get("sourceArtifacts")
+    source_items = sources.get("items") if isinstance(sources, dict) else None
+    _declared_object_keys(source_items, SOURCE_KEYS, "sourceArtifacts.items")
+    source_kind = source_items["properties"].get("kind")
+    if not isinstance(source_kind, dict) or set(source_kind.get("enum", [])) != SOURCE_KINDS:
+        raise ContractError("declared schema source kind enum drifted")
+
+    definitions = declared.get("$defs")
+    task = definitions.get("task") if isinstance(definitions, dict) else None
+    _declared_object_keys(task, TASK_KEYS, "$defs.task")
+    task_properties = task["properties"]
+    declared_enums = {
+        "executionRole": EXECUTION_ROLES,
+        "environmentMode": ENVIRONMENT_MODES,
+        "minimumCheckLevel": CHECK_LEVELS,
+    }
+    for field, expected in declared_enums.items():
+        definition = task_properties.get(field)
+        if not isinstance(definition, dict) or set(definition.get("enum", [])) != expected:
+            raise ContractError(f"declared schema {field} enum drifted")
+
+    capabilities = task_properties.get("databaseCapabilities")
+    items = capabilities.get("items") if isinstance(capabilities, dict) else None
+    if not isinstance(items, dict) or set(items.get("enum", [])) != DATABASE_CAPABILITIES:
+        raise ContractError("declared schema databaseCapabilities enum drifted")
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -362,6 +426,7 @@ def _detect_cycle(tasks: list[dict[str, Any]]) -> None:
 def _validate_contract(
     contract: dict[str, Any], root: Path, *, check_hash: bool
 ) -> dict[str, Any]:
+    _validate_declared_schema()
     _exact_keys(contract, TOP_LEVEL_KEYS, "contract")
     if contract["schemaVersion"] != SCHEMA_VERSION:
         raise ContractError("unsupported schemaVersion")
