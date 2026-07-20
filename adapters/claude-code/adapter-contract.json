@@ -7,5 +7,29 @@
   "inputContract": "stdin-json",
   "legacyEnvironmentInput": false,
   "globalSettingsWrite": false,
-  "supportsPreviewApplyUninstall": true
+  "supportsPreviewApplyUninstall": true,
+  "providerProjection": ".studio/runtime/provider/review-gate.json",
+  "providerProjectionStateOwner": "provider",
+  "providerProjectionCreatesSecondLedger": false,
+  "providerProjectionRefreshCli": "--write-provider-projection",
+  "providerProjectionRefreshAuthority": "validated-provider-evidence-stdin-only",
+  "hookPayloadReviewEvidenceAuthority": false,
+  "projectionProducerCreatesPass": false,
+  "trackedSnapshotHashRule": "sha256(git_entry_mode + NUL + file_content)",
+  "lifecycleEvents": [
+    "PreToolUse",
+    "PostToolUse",
+    "PostToolBatch",
+    "SubagentStart",
+    "SubagentStop",
+    "TaskCompleted",
+    "Stop",
+    "ConfigChange",
+    "TeammateIdle"
+  ],
+  "commandHookAuthority": "project-local-claude-settings",
+  "reviewGateAuthority": "provider-authored-hash-bound-evidence-only",
+  "httpFailOpenAuthority": false,
+  "experimentalAgentHookPassAuthority": false,
+  "productionReviewerDispatch": "unconfigured-fail-closed"
 }

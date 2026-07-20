@@ -4,11 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import shlex
 import sys
+import tempfile
 from typing import Dict, Mapping, Optional, Sequence
 
 
@@ -20,12 +24,34 @@ PROTECTED_RELATIVE_PATHS = frozenset(
     {
         ".studio/project-state.json",
         ".studio/artifact-map.json",
+        ".studio/runtime/provider/review-gate.json",
     }
 )
+PROVIDER_REVIEW_GATE_PATH = ".studio/runtime/provider/review-gate.json"
 WRITE_TOOLS = frozenset({"Write", "Edit", "MultiEdit", "NotebookEdit"})
 READ_ONLY_SHELL_COMMANDS = frozenset({"cat", "head", "ls", "pwd", "rg", "stat", "tail", "wc"})
 READ_ONLY_GIT_SUBCOMMANDS = frozenset(
     {"diff", "log", "ls-files", "rev-parse", "show", "status"}
+)
+NON_BLOCKING_CONTEXT_EVENTS = frozenset(
+    {"PostToolUse", "PostToolBatch", "SubagentStart"}
+)
+REVIEW_GATE_EVENTS = frozenset({"TaskCompleted", "Stop", "SubagentStop", "TeammateIdle"})
+CONFIG_POLICY_KEYS = frozenset(
+    {"review_gate", "reviewGate", "reviewer_dispatch", "reviewerDispatch", "hook_enforcement", "hookEnforcement"}
+)
+SUPPORTED_EVENTS = frozenset(
+    {
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolBatch",
+        "SubagentStart",
+        "SubagentStop",
+        "TaskCompleted",
+        "Stop",
+        "ConfigChange",
+        "TeammateIdle",
+    }
 )
 SHELL_CONTROL_CHARACTERS = frozenset("\n\r;&|<>`$(){}\\")
 _CREDENTIAL_COMPONENT = re.compile(
@@ -106,6 +132,326 @@ def _deny(reason: str) -> Dict[str, object]:
             "permissionDecisionReason": reason,
         }
     }
+
+
+def _canonical_hash(payload: Mapping[str, object]) -> str:
+    serialized = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(serialized).hexdigest()
+
+
+def _sha256ish(value: object) -> bool:
+    return isinstance(value, str) and bool(re.fullmatch(r"[a-f0-9]{64}", value))
+
+
+def _hook_context(event: str, message: str) -> Dict[str, object]:
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": event,
+            "additionalContext": message,
+        }
+    }
+
+
+def _block(event: str, reason: str) -> Dict[str, object]:
+    return {
+        "decision": "block",
+        "reason": reason,
+        "hookSpecificOutput": {
+            "hookEventName": event,
+            "permissionDecisionReason": reason,
+        },
+    }
+
+
+def _event_gate(event: str) -> str:
+    return "complete"
+
+
+def _stop_recursion_guard(payload: Mapping[str, object]) -> bool:
+    if payload.get("stop_hook_active") is True:
+        return True
+    count = payload.get("stop_hook_count", payload.get("stopHookCount"))
+    if isinstance(count, int) and count >= 8:
+        return True
+    return False
+
+
+def _snapshot_hash(path: Path) -> tuple[str, str]:
+    metadata = path.lstat()
+    if not stat.S_ISREG(metadata.st_mode):
+        raise HookInputError("tracked snapshot path must be a regular file")
+    file_mode = "100755" if metadata.st_mode & stat.S_IXUSR else "100644"
+    digest = hashlib.sha256()
+    digest.update(file_mode.encode("utf-8"))
+    digest.update(b"\0")
+    digest.update(path.read_bytes())
+    return file_mode, digest.hexdigest()
+
+
+def _validate_tracked_snapshot(evidence: Mapping[str, object], project_root: Path) -> tuple[bool, str]:
+    snapshot = evidence.get("trackedSnapshot")
+    if not isinstance(snapshot, Sequence) or isinstance(snapshot, (str, bytes, bytearray)):
+        return False, "missing-tracked-snapshot"
+    if not snapshot:
+        return False, "empty-tracked-snapshot"
+    project_root = project_root.resolve()
+    for item in snapshot:
+        if not isinstance(item, Mapping):
+            return False, "invalid-tracked-snapshot-entry"
+        raw_path = item.get("path")
+        expected_mode = item.get("mode")
+        expected_hash = item.get("sha256")
+        if not isinstance(raw_path, str) or not raw_path or Path(raw_path).is_absolute():
+            return False, "invalid-tracked-snapshot-path"
+        relative = Path(raw_path)
+        if any(part in {"", ".", ".."} for part in relative.parts):
+            return False, "invalid-tracked-snapshot-path"
+        candidate = project_root
+        for part in relative.parts:
+            candidate = candidate / part
+            try:
+                if candidate.is_symlink():
+                    return False, "tracked-snapshot-symlink-path"
+            except OSError:
+                return False, "tracked-snapshot-file-unavailable"
+        try:
+            actual_mode, actual_hash = _snapshot_hash(candidate)
+        except (OSError, HookInputError):
+            return False, "tracked-snapshot-file-unavailable"
+        if expected_mode != actual_mode or expected_hash != actual_hash:
+            return False, f"tracked-snapshot-drift:{raw_path}"
+    return True, "tracked-snapshot-valid"
+
+
+def _load_provider_review_gate(project_root: Path) -> object:
+    projection = project_root / PROVIDER_REVIEW_GATE_PATH
+    if not projection.is_file():
+        return None
+    try:
+        return json.loads(projection.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _atomic_write(path: Path, payload: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_symlink():
+        raise HookInputError("provider projection target must not be a symlink")
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=".review-gate-", dir=path.parent
+    )
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def write_provider_projection(evidence: object, project_root: Path) -> Dict[str, object]:
+    """Refresh the Provider-authored projection after revalidating its bindings.
+
+    This is a projection producer for already-authored Provider evidence.  It
+    does not create PASS, run a reviewer, persist a ledger, or accept Hook
+    payload claims as authority.
+    """
+
+    project_root = project_root.resolve()
+    if not _active(project_root):
+        raise HookInputError("provider projection requires an active Studio project")
+    allowed, reason = _validate_provider_review_gate(
+        evidence, "TaskCompleted", project_root
+    )
+    if not allowed:
+        raise HookInputError(f"provider projection rejected: {reason}")
+    projection = project_root / PROVIDER_REVIEW_GATE_PATH
+    serialized = (
+        json.dumps(evidence, ensure_ascii=False, sort_keys=True) + "\n"
+    ).encode("utf-8")
+    _atomic_write(projection, serialized)
+    return {
+        "schemaVersion": 1,
+        "path": PROVIDER_REVIEW_GATE_PATH,
+        "sha256": hashlib.sha256(serialized).hexdigest(),
+        "changed": True,
+    }
+
+
+def _validate_provider_review_gate(
+    evidence: object, event: str, project_root: Path
+) -> tuple[bool, str]:
+    if not isinstance(evidence, Mapping):
+        return False, "missing-review-gate-evidence"
+    if evidence.get("schemaVersion") != 1:
+        return False, "invalid-review-gate-evidence-schema"
+    if evidence.get("source") != "provider":
+        return False, "review-gate-evidence-must-be-provider-authored"
+    if evidence.get("authority") in {"http-fail-open", "experimental-agent-hook"}:
+        return False, "non-authoritative-review-gate-source"
+    if evidence.get("reviewerAvailable") is not True:
+        return False, "reviewer-unavailable"
+
+    package_hash = evidence.get("reviewPackageHash")
+    verdict_hash = evidence.get("verdictHash")
+    current_product_hash = evidence.get("currentProductHash")
+    executor_context_id = evidence.get("executorContextId")
+    validator_context_id = evidence.get("validatorContextId")
+    if not (
+        _sha256ish(package_hash)
+        and _sha256ish(verdict_hash)
+        and _sha256ish(current_product_hash)
+    ):
+        return False, "review-gate-evidence-missing-hash-binding"
+    if (
+        not isinstance(executor_context_id, str)
+        or not executor_context_id
+        or not isinstance(validator_context_id, str)
+        or not validator_context_id
+    ):
+        return False, "review-gate-evidence-missing-context-binding"
+    if executor_context_id == validator_context_id:
+        return False, "reviewer-must-use-distinct-context"
+    if evidence.get("productSourceReadOnly") is not True:
+        return False, "reviewer-must-be-read-only"
+
+    supplied_evidence_hash = evidence.get("evidenceHash")
+    evidence_core = dict(evidence)
+    evidence_core.pop("evidenceHash", None)
+    if not _sha256ish(supplied_evidence_hash) or supplied_evidence_hash != _canonical_hash(evidence_core):
+        return False, "review-gate-evidence-hash-mismatch"
+
+    decision = evidence.get("decision")
+    if not isinstance(decision, Mapping):
+        return False, "missing-review-gate-decision"
+    decision_core = dict(decision)
+    supplied_decision_hash = decision_core.pop("decisionHash", None)
+    decision_core.pop("gate", None)
+    if not _sha256ish(supplied_decision_hash) or supplied_decision_hash != _canonical_hash(decision_core):
+        return False, "review-gate-decision-hash-mismatch"
+
+    if decision.get("schemaVersion") != 1:
+        return False, "invalid-review-gate-decision-schema"
+    if decision.get("gate") != _event_gate(event):
+        return False, "review-gate-decision-event-mismatch"
+    if decision.get("allowed") is not True:
+        return False, str(decision.get("reason") or "review-gate-denied")
+    if decision.get("reason") != "validated-pass" or decision.get("verdict") != "PASS":
+        return False, "review-gate-decision-is-not-pass"
+    if (
+        decision.get("reviewPackageHash") != package_hash
+        or decision.get("verdictHash") != verdict_hash
+    ):
+        return False, "review-gate-decision-binding-mismatch"
+    snapshot_valid, snapshot_reason = _validate_tracked_snapshot(evidence, project_root)
+    if not snapshot_valid:
+        return False, snapshot_reason
+    return True, "validated-pass"
+
+
+def _lifecycle_gate(
+    payload: Mapping[str, object], event: str, project_root: Path
+) -> Optional[Dict[str, object]]:
+    if event in {"Stop", "SubagentStop"} and _stop_recursion_guard(payload):
+        return None
+    allowed, reason = _validate_provider_review_gate(
+        _load_provider_review_gate(project_root), event, project_root
+    )
+    if allowed:
+        return None
+    return _block(event, f"Studio review gate blocked {event}: {reason}")
+
+
+def _subagent_start_context(payload: Mapping[str, object], project_root: Path) -> Dict[str, object]:
+    handoff = payload.get("reviewer_handoff", payload.get("reviewerHandoff"))
+    if isinstance(handoff, Mapping):
+        task_id = handoff.get("taskId", "unknown-task")
+        product_hash = handoff.get("productHash", "unknown-product-hash")
+        package_hash = handoff.get("reviewPackageHash", "pending-review-package")
+    else:
+        evidence = _load_provider_review_gate(project_root)
+        task_id = "provider-reviewer"
+        product_hash = evidence.get("currentProductHash", "unknown-product-hash") if isinstance(evidence, Mapping) else "unknown-product-hash"
+        package_hash = evidence.get("reviewPackageHash", "pending-review-package") if isinstance(evidence, Mapping) else "pending-review-package"
+    return _hook_context(
+        "SubagentStart",
+        (
+            "Studio review handoff: run a fresh read-only Validator in a distinct "
+            f"context for {task_id}; bind productHash={product_hash}, "
+            f"reviewPackageHash={package_hash}, and return Provider-authored PASS/RETRY/BLOCKED evidence."
+        ),
+    )
+
+
+def _post_tool_context(event: str) -> Dict[str, object]:
+    return _hook_context(
+        event,
+        (
+            "Studio notice: this tool event has already executed. Hooks cannot roll it back; "
+            "any product hash change invalidates older Review Gate evidence until the Provider "
+            "authors a fresh hash-bound reviewer PASS."
+        ),
+    )
+
+
+def _config_paths(value: object) -> list[str]:
+    paths: list[str] = []
+    if isinstance(value, str):
+        paths.append(value)
+    elif isinstance(value, Mapping):
+        for key, child in value.items():
+            paths.append(str(key))
+            paths.extend(_config_paths(child))
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        for child in value:
+            paths.extend(_config_paths(child))
+    return paths
+
+
+def _config_change_decision(payload: Mapping[str, object], project_root: Path) -> Optional[Dict[str, object]]:
+    source = payload.get("source")
+    if source == "policy_settings":
+        return _hook_context(
+            "ConfigChange",
+            "Studio review policy settings changes are observed but not blocked by this hook.",
+        )
+    if source in {"project_settings", "local_settings"}:
+        return _block(
+            "ConfigChange",
+            "Studio project/local settings changes are blocked while Studio is active.",
+        )
+    paths = _config_paths(payload.get("changes", payload.get("config_changes", payload.get("configChanges"))))
+    file_path = payload.get("file_path", payload.get("filePath"))
+    if isinstance(file_path, str):
+        paths.append(file_path)
+    if any("policy_settings" in path for path in paths):
+        return _hook_context(
+            "ConfigChange",
+            "Studio review policy settings changes are observed but not blocked by this hook.",
+        )
+    if any(any(key in path for key in CONFIG_POLICY_KEYS) for path in paths):
+        return _block(
+            "ConfigChange",
+            "Studio review gate, reviewer dispatch, and hook enforcement cannot be disabled by config.",
+        )
+    if any(path.endswith(".claude/settings.json") or path == ".claude/settings.json" for path in paths):
+        return _block(
+            "ConfigChange",
+            "Studio project settings changes are blocked while the active review gate is installed.",
+        )
+    allowed, reason = _validate_provider_review_gate(
+        _load_provider_review_gate(project_root), "TaskCompleted", project_root
+    )
+    if allowed:
+        return None
+    return _block("ConfigChange", f"Studio review gate blocked ConfigChange: {reason}")
 
 
 def _hook_cwd(payload: Mapping[str, object], project_root: Path) -> Optional[Path]:
@@ -355,8 +701,16 @@ def evaluate_event(
     event = payload.get("hook_event_name")
     if not isinstance(event, str):
         raise HookInputError("hook_event_name is required")
-    if event != "PreToolUse":
+    if event not in SUPPORTED_EVENTS:
         return None
+    if event in NON_BLOCKING_CONTEXT_EVENTS:
+        if event == "SubagentStart":
+            return _subagent_start_context(payload, project_root)
+        return _post_tool_context(event)
+    if event in REVIEW_GATE_EVENTS:
+        return _lifecycle_gate(payload, event, project_root)
+    if event == "ConfigChange":
+        return _config_change_decision(payload, project_root)
 
     tool_name = payload.get("tool_name")
     tool_input = payload.get("tool_input")
@@ -414,20 +768,29 @@ def evaluate_event(
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--project-root", type=Path, required=True)
+    parser.add_argument("--write-provider-projection", action="store_true")
     args = parser.parse_args()
     project_root = args.project_root.resolve()
 
     raw = sys.stdin.read()
     try:
         payload = json.loads(raw)
+        if args.write_provider_projection:
+            result = write_provider_projection(payload, project_root)
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+            return 0
         decision = evaluate_event(payload, project_root)
     except (json.JSONDecodeError, HookInputError, OSError, ValueError):
-        if _active(project_root):
+        if args.write_provider_projection or _active(project_root):
             print("Studio hook rejected malformed or incomplete input.", file=sys.stderr)
             return 2
         return 0
 
     if decision is not None:
+        event = payload.get("hook_event_name") if isinstance(payload, Mapping) else None
+        if event in {"TaskCompleted", "TeammateIdle"} and decision.get("decision") == "block":
+            print(str(decision.get("reason", "Studio hook blocked completion.")), file=sys.stderr)
+            return 2
         print(json.dumps(decision, ensure_ascii=False, sort_keys=True))
     return 0
 
