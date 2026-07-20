@@ -36,6 +36,7 @@ RUNTIME_VERSION = "studio-safe-runtime-v1"
 _IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _TERMINAL_STATUSES = {"stopped", "completed"}
+_FINALIZED_REVIEW_STATUSES = {"phase-complete", "completed"}
 _EVENT_FIELDS = {
     "schemaVersion",
     "eventId",
@@ -342,6 +343,7 @@ def _transition(
     task_id: str | None,
     payload: Mapping[str, Any],
     mutate: Callable[[dict[str, Any], datetime], None],
+    reject_after_finalization: bool = False,
 ) -> dict[str, Any]:
     run_dir = _run_dir(runtime_root, run_id)
     event_id = _identifier(event_id, "eventId")
@@ -360,6 +362,8 @@ def _transition(
             ):
                 raise ProviderRuntimeError("eventId was reused for a different request")
             return deepcopy(state)
+        if reject_after_finalization:
+            _reject_already_finalized_review_reentry(state)
         if isinstance(expected_revision, bool) or expected_revision != state["revision"]:
             raise ProviderRuntimeError("Provider state revision has changed")
         if state["status"] not in allowed_statuses:
@@ -380,6 +384,14 @@ def _transition(
             now=now,
             task_id=task_id,
             payload=payload,
+        )
+
+
+def _reject_already_finalized_review_reentry(state: Mapping[str, Any]) -> None:
+    """Reject duplicate review/challenge evidence after formal finalization."""
+    if state.get("status") in _FINALIZED_REVIEW_STATUSES:
+        raise ProviderRuntimeError(
+            "already-finalized run rejects duplicate review/challenge actions"
         )
 
 
@@ -913,6 +925,7 @@ def apply_main_seat_decision(
             ):
                 raise ProviderRuntimeError("eventId was reused for a different Main Seat decision")
             return deepcopy(state)
+        _reject_already_finalized_review_reentry(state)
         if state["status"] != "running":
             raise ProviderRuntimeError("Main Seat decisions require a running run")
         if state["revision"] != expected_revision:
@@ -1070,6 +1083,7 @@ def record_task_result(
         task_id=task_id,
         payload={"result": result, "evidenceHash": evidence_hash.get("receiptHash")},
         mutate=mutate,
+        reject_after_finalization=True,
     )
 
 
