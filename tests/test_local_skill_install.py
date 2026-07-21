@@ -22,6 +22,7 @@ class LocalSkillInstallTests(unittest.TestCase):
             "demand-discovery",
             "pm-spec",
             "spec-to-contract",
+            "studio-self-improve",
             "studio-runner",
         ):
             skill = source / "packages" / name
@@ -39,6 +40,12 @@ class LocalSkillInstallTests(unittest.TestCase):
         (source / "dist" / "old.zip").write_text("ignore", encoding="utf-8")
         (source / ".git").mkdir()
         (source / ".git" / "config").write_text("ignore", encoding="utf-8")
+        (source / ".omc/state").mkdir(parents=True)
+        (source / ".omc/state/session.json").write_text("{}\n", encoding="utf-8")
+        (source / "worktrees/experiment").mkdir(parents=True)
+        (source / "worktrees/experiment/SKILL.md").write_text(
+            "experiment only\n", encoding="utf-8"
+        )
         return source
 
     def legacy_fixture(self, hub: Path, codex: Path, claude: Path) -> Path:
@@ -73,11 +80,14 @@ class LocalSkillInstallTests(unittest.TestCase):
             self.assertFalse((bundle / ".git").exists())
             self.assertFalse((bundle / ".DS_Store").exists())
             self.assertFalse((bundle / "dist").exists())
+            self.assertFalse((bundle / ".omc").exists())
+            self.assertFalse((bundle / "worktrees").exists())
             self.assertTrue((hub / "global/autonomous-studio").is_symlink())
             self.assertTrue((hub / "global/1d-platform-dev").is_symlink())
             self.assertTrue((hub / "global/demand-discovery").is_symlink())
             self.assertTrue((hub / "global/pm-spec").is_symlink())
             self.assertTrue((hub / "global/spec-to-contract").is_symlink())
+            self.assertTrue((hub / "global/studio-self-improve").is_symlink())
             self.assertTrue((hub / "global/studio-runner").is_symlink())
             self.assertEqual(
                 (hub / "global/autonomous-studio").resolve(),
@@ -98,6 +108,10 @@ class LocalSkillInstallTests(unittest.TestCase):
             self.assertEqual(
                 (hub / "global/spec-to-contract").resolve(),
                 (bundle / "packages/spec-to-contract").resolve(),
+            )
+            self.assertEqual(
+                (hub / "global/studio-self-improve").resolve(),
+                (bundle / "packages/studio-self-improve").resolve(),
             )
             self.assertEqual(
                 (hub / "global/studio-runner").resolve(),
@@ -123,6 +137,10 @@ class LocalSkillInstallTests(unittest.TestCase):
                 self.assertEqual(
                     (client / "spec-to-contract").resolve(),
                     (bundle / "packages/spec-to-contract").resolve(),
+                )
+                self.assertEqual(
+                    (client / "studio-self-improve").resolve(),
+                    (bundle / "packages/studio-self-improve").resolve(),
                 )
                 self.assertEqual(
                     (client / "studio-runner").resolve(),

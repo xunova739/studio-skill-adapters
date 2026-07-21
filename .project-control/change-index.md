@@ -11,3 +11,4 @@
 | CHG-20260718-005 | 正式审查冻结时继续独立 Worktree 预开发 | verified |
 | CHG-20260718-006 | Task上下文送达与共享占用防重 | verified |
 | CHG-20260718-007 | 长表单双层草稿决策与实施合同 | verified |
+| CHG-20260721-001 | 将有界迭代能力纳入 Studio 分发 | verified |

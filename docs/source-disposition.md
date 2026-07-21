@@ -29,6 +29,7 @@
 | unlimited loop / bypassPermissions | 不采用 | 有界 mission limits | 轮数、时间、费用、路径、网络和外部写入均有上限 |
 | 16 条 eval 的有效意图 | 抽取并扩展 | executable eval runner | 从静态期望变成可阻断断言 |
 | bundled skills 与重复副本 | 隔离 | 外部原子 Skill 路由 | 17 个冗余实例不进入分发 |
+| OMC `self-improve` 的锦标赛与基准迭代思想 | 清洁改写 | studio-self-improve + studio-runner/Provider | 保留 sealed benchmark、单假设候选和有限停止；不复制 OMC 状态、agent 名、破坏性 reset 或自动 push；保留 MIT 来源声明 |
 | audit/case/intent/research/log/pid/session | 隔离 | 无 | 敏感上下文和运行态不得进入 Skill 包 |
 | Ralph Project Control 安装入口 | Provider 引用 | bootstrap-control | 保持上游只补缺失文件语义 |
 | Ralph full 安装入口 | Provider 引用 | bootstrap-full | 只在 staging 调用并应用白名单 diff |

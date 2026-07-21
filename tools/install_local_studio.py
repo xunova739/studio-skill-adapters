@@ -24,11 +24,13 @@ SKILL_NAMES = (
     "demand-discovery",
     "pm-spec",
     "spec-to-contract",
+    "studio-self-improve",
     "studio-runner",
 )
 EXCLUDED_TOP_LEVEL = {
     ".git",
     ".codex",
+    ".omc",
     ".ralph",
     ".tmp",
     "build",
@@ -37,6 +39,7 @@ EXCLUDED_TOP_LEVEL = {
     "runtime",
     "runs",
     "tmp",
+    "worktrees",
 }
 EXCLUDED_NAMES = {".DS_Store", "__pycache__", ".pytest_cache"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".log", ".pid", ".lock", ".patch"}
@@ -148,7 +151,8 @@ def _validate_source(source_root: Path) -> str:
     if sorted(discovered) != expected:
         raise LocalInstallError(
             "Studio source must expose exactly 1d-platform-dev, autonomous-studio, "
-            "demand-discovery, pm-spec, spec-to-contract, and studio-runner"
+            "demand-discovery, pm-spec, spec-to-contract, studio-self-improve, "
+            "and studio-runner"
         )
     for name in SKILL_NAMES:
         if not (source_root / "packages" / name / "SKILL.md").is_file():
@@ -220,6 +224,7 @@ def plan_install(
         "demand-discovery",
         "pm-spec",
         "spec-to-contract",
+        "studio-self-improve",
         "studio-runner",
     ):
         entry = global_root / name

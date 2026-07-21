@@ -70,11 +70,11 @@
 ### 个人本地工作台
 
 1. 完整重构套件安装到一个内容 hash 命名的非发现 bundle；Provider、数据库合同、Adapter、测试和文档都保留在 bundle 内。
-2. `global`、Codex 与 Claude 只发现 `1d-platform-dev`、`autonomous-studio`、`demand-discovery`、`pm-spec`、`spec-to-contract` 和 `studio-runner` 六个正式入口，且都指向同一 bundle；旧递归 `studio` 不建立兼容入口。
+2. `global`、Codex 与 Claude 只发现 `1d-platform-dev`、`autonomous-studio`、`demand-discovery`、`pm-spec`、`spec-to-contract`、`studio-runner` 和 `studio-self-improve` 七个正式入口，且都指向同一 bundle；旧递归 `studio` 不建立兼容入口。
 3. 旧公司母包只做同文件系统原子移动，进入非发现 archive；不复制、不上传、不读取输出其中的凭证值。
 4. Local Workspace Provider 把文档、Base、电子表格、云盘和消息分别路由到 `lark-doc`、`lark-base`、`lark-sheets`、`lark-drive` 与 `lark-im`，实际认证由 `lark-cli` 独占。
 5. Feishu 用户资源认证与 bot 消息能力分别验证：文档/Base/表格/云盘走 user，当前消息发送入口走 bot。任一能力缺少对应证据时单独 fail-closed；能力可用也不等于某次外部写已获授权。
-6. GitHub 发布目标固定为 `xunova739/studio-skill-adapters`，仓库级 remote 与 Provider 合同负责绑定；四个 Skill 的标准 frontmatter 仍只有 `name` 和 `description`。
+6. GitHub 发布目标固定为 `xunova739/studio-skill-adapters`，仓库级 remote 与 Provider 合同负责绑定；七个 Skill 的标准 frontmatter 仍只有 `name` 和 `description`。
 7. 发布策略只允许显式 demand branch 与 draft PR，默认不自动 push、不 force push、不覆盖 `main`。
 8. 用户显式要求浏览器 PRD 评审时，`pm-spec` 把预览、选文批注、版本对比、归档与完成事件交给内部 PRD Review Provider；Markdown 仍是唯一产品正文，浏览器不直接改它。
 9. 每轮新版必须先在项目锁中精确归档旧 Markdown、HTML、批注、完成事件与 hash manifest；不允许根据“选中文字还能否命中”猜测版本。
@@ -101,9 +101,17 @@
 3. 用户显式 apply 后才写 fixture/目标。
 4. apply receipt 只允许回滚本次创建且 hash 未变的文件。
 
+### 有界自我迭代
+
+1. 用户显式提出针对既有代码或 Skill 的可测量迭代目标；普通功能、单点 Bug 和模糊清理不触发自我迭代。
+2. `studio-self-improve` 冻结单一指标、精确 benchmark argv、至少三次基线、可写范围、sealed files、回归阈值和有限停止条件。
+3. 候选按单一假设进入独立 Provider lane，fresh candidate Validator 通过后才能进入唯一 Integration Queue；集成到最新 accepted head 后必须重跑检查、benchmark 和 fresh integration Validator。
+4. 只有指标按指定方向改善且未越过回归阈值的候选可被接受；失败候选不破坏 accepted head，也不使用 `git reset --hard` 清理未知用户工作。
+5. 自我迭代不创建第二套 `.omc`/Story/runtime 状态；网络、push、PR、部署、数据库和公司环境仍是独立显式授权。
+
 ## 验收标准
 
-- 四个分发 Skill 的 frontmatter 仅含 name/description，官方 validator 100% 通过。
+- 七个分发 Skill 的 frontmatter 仅含 name/description，官方 validator 100% 通过。
 - Router 与 Runner description 不抢触发；Runner 只允许显式 run/resume。
 - 官方 Hook stdin JSON 在项目级安装后真实阻断直接状态写；旧环境变量不能覆盖 stdin。
 - action engine 是 canonical project state 的唯一写入器。
@@ -126,7 +134,7 @@
 - Provider 进程 Adapter 不经过 shell，绑定可执行文件 hash、受限 cwd、空环境和有限超时，保留真实退出码且只保存 stdout/stderr hash。
 - 本地安全控制面通过不等于真实 Agent 已可运行；未配置生产 Adapter 时，任何外部 Agent 启动和旧 Ralph run/resume 必须继续 fail-closed。
 - 最终仓库无凭证值、敏感历史、个人绝对路径、重复 Skill、高权限默认或自动 push。
-- Codex 与 Claude 端只发现同一 bundle 的四个正式 Studio Skill；旧公司包与内部 `studio` 不在发现路径。
+- Codex 与 Claude 端只发现同一 bundle 的七个正式 Studio Skill；旧公司包与内部 `studio` 不在发现路径。
 - Local Workspace Provider 对飞书 user 资源认证、bot 消息能力和 GitHub 发布逐项 fail-closed；不得用 user scope 结果误判 bot 能力，未配置的 Agent/数据库/worktree/merge 能力仍明确未接通。
 - 全套测试、eval、静态、安全、forward-test、独立验收与四源复验均有新鲜证据。
 

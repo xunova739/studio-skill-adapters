@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "runId": "improve-example-001",
+  "topicId": "example-improvement",
+  "objective": "Improve the measured behavior without changing sealed evaluation semantics",
+  "primaryMetric": "score",
+  "direction": "higher-is-better",
+  "benchmarkArgv": ["python3", "benchmark.py", "--json"],
+  "baselineSamples": [0.8, 0.81, 0.8],
+  "trustConfirmed": true,
+  "benchmarkConfirmed": true,
+  "mutableScopes": ["src/"],
+  "sealedFiles": [
+    {
+      "path": "benchmark.py",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "focusedChecks": [
+    ["python3", "-m", "unittest", "discover", "-s", "tests"]
+  ],
+  "targetValue": 0.9,
+  "regressionThresholds": [],
+  "limits": {
+    "maxIterations": 5,
+    "maxCandidatesPerRound": 2,
+    "plateauWindow": 2,
+    "circuitBreaker": 2,
+    "maxDurationMinutes": 180,
+    "loserRetentionDays": 7
+  },
+  "externalSideEffects": {
+    "network": false,
+    "autoPush": false,
+    "autoPr": false,
+    "deploy": false,
+    "database": false,
+    "companyEnvironment": false
+  }
+}

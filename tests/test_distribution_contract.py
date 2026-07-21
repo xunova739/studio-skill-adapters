@@ -24,6 +24,7 @@ class DistributionContractTests(unittest.TestCase):
                 "pm-spec",
                 "spec-to-contract",
                 "studio-runner",
+                "studio-self-improve",
             ],
         )
         self.assertEqual(report["errors"], [])
@@ -35,6 +36,7 @@ class DistributionContractTests(unittest.TestCase):
             "demand-discovery",
             "pm-spec",
             "spec-to-contract",
+            "studio-self-improve",
             "studio-runner",
         ):
             path = REPO_ROOT / "packages" / name / "SKILL.md"
@@ -47,6 +49,13 @@ class DistributionContractTests(unittest.TestCase):
         description = self.module.read_frontmatter(path)["description"].lower()
         self.assertIn("explicit", description)
         self.assertIn("run-id", description)
+
+    def test_self_improve_trigger_is_explicit_and_not_ordinary_feature_work(self) -> None:
+        path = REPO_ROOT / "packages/studio-self-improve/SKILL.md"
+        description = self.module.read_frontmatter(path)["description"].lower()
+        self.assertIn("explicit", description)
+        self.assertIn("benchmark", description)
+        self.assertIn("do not use for ordinary feature work", description)
 
     def test_router_and_runner_expose_adjacent_governance_gates(self) -> None:
         router = (REPO_ROOT / "packages/autonomous-studio/SKILL.md").read_text(
@@ -150,9 +159,11 @@ class DistributionContractTests(unittest.TestCase):
         runtime_paths = [
             ".studio/run-state.json",
             ".ralph/state.json",
+            ".omc/self-improve/state.json",
             ".codex/git-sessions/current/status-before.txt",
             "runtime/events.jsonl",
             "runs/run-001/status.json",
+            "worktrees/round-1/candidate.patch",
             "evidence/runtime/review.json",
             "debug.log",
             "worker.pid",
