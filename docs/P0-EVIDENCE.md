@@ -53,7 +53,7 @@ new-snapshot/scripts/autonomous-loop.sh 对 planning/prd.json、planning/status.
 - 8 个名称各有三份且每组已有两个内容 hash。
 - 两个嵌套 prod-deploy 引用 9 个 phases 文件但资源缺失。
 
-重构断言：正式分发集合只包含 1d-platform-dev、autonomous-studio、demand-discovery、pm-spec、spec-to-contract 与 studio-runner；六者 100% 通过官方 validator，并额外通过目录名、唯一 name、相对引用闭合和敏感/运行态排除测试。
+重构断言：正式分发集合只包含 1d-platform-dev、autonomous-studio、demand-discovery、pm-spec、spec-to-contract、studio-runner 与 studio-self-improve；七者 100% 通过官方 validator，并额外通过目录名、唯一 name、相对引用闭合和敏感/运行态排除测试。
 
 ## Ralph Provider 边界
 

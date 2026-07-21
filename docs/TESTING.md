@@ -24,7 +24,7 @@
 
 ## Skill 规范
 
-`test_official_skill_validation.py` 会把系统 skill-creator 的 `quick_validate.py` 作为机器门禁，分别校验六个 packages 子目录。脚本按 `OFFICIAL_SKILL_VALIDATOR`、`CODEX_HOME/skills/.system/skill-creator/scripts/quick_validate.py`、用户级 Codex 默认目录的顺序定位；找不到或任一包返回非零都直接失败，不允许 skip。六个包还必须通过 check_distribution，验证 name 唯一、目录名一致、入口不超过 200 行、相对引用闭合、无运行态或个人绝对路径。
+`test_official_skill_validation.py` 会把系统 skill-creator 的 `quick_validate.py` 作为机器门禁，分别校验七个 packages 子目录。脚本按 `OFFICIAL_SKILL_VALIDATOR`、`CODEX_HOME/skills/.system/skill-creator/scripts/quick_validate.py`、用户级 Codex 默认目录的顺序定位；找不到或任一包返回非零都直接失败，不允许 skip。七个包还必须通过 check_distribution，验证 name 唯一、目录名一致、入口不超过 200 行、相对引用闭合、无运行态或个人绝对路径。
 
 ## Eval
 
@@ -125,7 +125,7 @@ forward-test 必须使用新子代理，只给 Skill 路径和真实用户任务
 ## 个人本地安装与 Provider 测试
 
 - 安装 fixture 必须证明完整 bundle 被复制，`.git`、`dist`、运行态和 `.DS_Store` 被排除，旧公司目录仅被移动到非发现 archive。
-- 安装后 `global`、Codex 与 Claude 各自只暴露 `1d-platform-dev`、`autonomous-studio`、`pm-spec`、`spec-to-contract` 和 `studio-runner`，两端解析到同一个内容 hash bundle，且没有 `studio` 兼容别名。
+- 安装后 `global`、Codex 与 Claude 各自只暴露 `1d-platform-dev`、`autonomous-studio`、`demand-discovery`、`pm-spec`、`spec-to-contract`、`studio-runner` 和 `studio-self-improve`，两端解析到同一个内容 hash bundle，且没有 `studio` 兼容别名。
 - Local Workspace Provider 分开验证 user 资源会话和 bot 消息能力：user 未认证只阻断文档/Base/表格/云盘，bot 消息未验证只阻断消息；任一侧都不能覆盖或误报另一侧。
 - 当前 CLI 的消息发送 dry-run 必须证明 bot 路径可解析且 user 路径被拒绝；既往成功或新鲜回执可证明 bot 能力存在，但不得替代每次发送所需的收件人、内容和身份授权。
 - GitHub profile 必须精确绑定 `xunova739/studio-skill-adapters`、显式 demand branch/draft PR、`autoPush=false` 与 `forcePush=false`。

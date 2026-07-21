@@ -17,6 +17,7 @@ SKILL_PACKAGES = (
     Path("packages/demand-discovery"),
     Path("packages/pm-spec"),
     Path("packages/spec-to-contract"),
+    Path("packages/studio-self-improve"),
     Path("packages/studio-runner"),
 )
 

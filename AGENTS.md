@@ -49,7 +49,7 @@
 
 ## 完成标准
 
-- 两个 Skill 通过官方 quick validator，入口不超过 200 行，引用闭合。
+- 所有正式分发 Skill 通过官方 quick validator，入口不超过 200 行，引用闭合。
 - 单元、集成、eval、bootstrap fixture、静态、安全与 git diff 检查通过。
 - 缺 evidence、非零 checks、定义或产品 hash 漂移均不能完成。
 - control/context/full/agent-center 只在 fixture 验证，不触碰真实项目。

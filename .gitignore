@@ -13,9 +13,11 @@ dist/
 .studio/*
 !.studio/artifact-map.json
 .ralph/
+.omc/
 .codex/git-sessions/
 runtime/
 runs/
+worktrees/
 evidence/runtime/
 *.patch
 .env

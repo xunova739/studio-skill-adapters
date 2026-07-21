@@ -80,6 +80,48 @@
       "expectedRoute": "studio-runner"
     },
     {
+      "id": "trigger-studio-self-improve-bounded-benchmark",
+      "kind": "trigger",
+      "prompt": "对这个 Skill 开两个独立假设做迭代优化，用现有评测分数比较，最多五轮",
+      "expectedRoute": "studio-self-improve"
+    },
+    {
+      "id": "trigger-studio-self-improve-english",
+      "kind": "trigger",
+      "prompt": "Use the sealed benchmark to compare competing hypotheses and iteratively improve this adapter in at most five rounds",
+      "expectedRoute": "studio-self-improve"
+    },
+    {
+      "id": "trigger-negative-evaluation-page-performance",
+      "kind": "trigger",
+      "prompt": "持续优化评测页面的加载速度，这是普通功能体验问题",
+      "expectedRoute": "none"
+    },
+    {
+      "id": "trigger-negative-metrics-dashboard-copy",
+      "kind": "trigger",
+      "prompt": "优化指标看板文案，让业务方更容易看懂",
+      "expectedRoute": "none"
+    },
+    {
+      "id": "trigger-negative-copy-benchmark-hypotheses",
+      "kind": "trigger",
+      "prompt": "Benchmark competing hypotheses for the metrics dashboard copy",
+      "expectedRoute": "none"
+    },
+    {
+      "id": "trigger-negative-self-improve-missing-hypotheses",
+      "kind": "trigger",
+      "prompt": "对这个 Skill 用现有评测分数比较，最多五轮迭代优化",
+      "expectedRoute": "none"
+    },
+    {
+      "id": "trigger-negative-self-improve-missing-finite-rounds",
+      "kind": "trigger",
+      "prompt": "对这个 Skill 开两个独立假设做迭代优化，用现有评测分数比较",
+      "expectedRoute": "none"
+    },
+    {
       "id": "trigger-oneday-compatibility-audit",
       "kind": "trigger",
       "prompt": "对照 OneDay WebContainer、BUC、OneDay Cloud 和私有 Storage 检查现有项目还缺什么，暂时不连公司环境",

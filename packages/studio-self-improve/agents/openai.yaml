@@ -1,0 +1,7 @@
+interface:
+  display_name: "Studio Self Improve"
+  short_description: "Run bounded benchmark-led improvement missions"
+  default_prompt: "Use $studio-self-improve to freeze a finite improvement contract, protect sealed evaluation files, compare isolated hypotheses, and accept changes only after benchmark replay and fresh validation."
+
+policy:
+  allow_implicit_invocation: false

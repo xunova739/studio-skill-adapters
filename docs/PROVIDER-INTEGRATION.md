@@ -37,7 +37,7 @@ Provider 配置只保存能力状态、路由名和公开 GitHub URL，不保存
 
 当前本机探测证明 `lark-cli` 已安装且用户会话可验证；当前 `lark-cli im +messages-send` 运行入口只接受 bot 身份，不能用 user OAuth scope 检查结果推断 bot 不能发送。用户已确认存在多次成功发送，因此本机 profile 将 bot 消息能力标记为可用；这只是能力证据，不是某次外部写授权。其他接收者默认仍是未验证，必须用自己的既往成功证据或新鲜发送回执开启。
 
-GitHub 地址放在 Provider 合同和仓库 `origin`，不放回 Skill frontmatter。四个正式 Skill 仍只使用官方 `name`/`description` 元数据；设置 remote 不等于已经 push，也不允许自动覆盖 `main`。
+GitHub 地址放在 Provider 合同和仓库 `origin`，不放回 Skill frontmatter。七个正式 Skill 仍只使用官方 `name`/`description` 元数据；设置 remote 不等于已经 push，也不允许自动覆盖 `main`。
 
 ## Full staging
 

@@ -90,6 +90,11 @@ procedures into this Router:
 - Route an approved OneDay/WebContainer/OneDay Cloud compatibility or company
   rollout request to `1d-platform-dev`. Local readiness and company execution
   remain separate actions, and missing company authority stays deferred.
+- Route an explicit bounded request to iteratively improve an existing codebase
+  or Skill against a confirmed sealed benchmark to `studio-self-improve`. It
+  freezes finite experiment limits and uses `studio-runner`/Provider evidence;
+  ordinary features, bug fixes, cleanup, or vague “keep optimizing” requests
+  stay in their normal workflow.
 - Route an optional explanatory flow or architecture visual to
   `excalidraw-diagram` when that project-local Skill is available. A diagram is
   a communication artifact and never a prerequisite for coding or verification.

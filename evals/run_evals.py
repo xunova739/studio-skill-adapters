@@ -21,6 +21,24 @@ RUNNER_PATTERN = re.compile(
     r"(?:run-id\s+[A-Za-z0-9._-]+|resume\s+run-id|(?:持续|全自动|自动)执行\s*run-id|恢复\s*run-id)",
     re.IGNORECASE,
 )
+SELF_IMPROVE_PATTERNS = (
+    re.compile(
+        r"(?=.*(?:Skill|代码|仓库|实现|适配器))"
+        r"(?=.*(?:独立假设|多个假设|竞争假设))"
+        r"(?=.*(?:最多.{0,8}轮|不超过.{0,8}轮|有限.{0,8}轮))"
+        r"(?=.*(?:评测分数|基准|benchmark|分数比较|指标比较))"
+        r"(?=.*(?:迭代|优化|改进))",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?=.*(?:codebase|skill|adapter|implementation|repository|代码|仓库|实现|适配器))"
+        r"(?=.*(?:sealed benchmark|benchmark|冻结评测|基准))"
+        r"(?=.*(?:competing hypotheses|independent hypotheses|多个假设|独立假设|竞争假设))"
+        r"(?=.*(?:at most|max(?:imum)?.{0,12}rounds?|finite rounds?|最多.{0,8}轮))"
+        r"(?=.*(?:improv|optimi|迭代优化|迭代改进))",
+        re.IGNORECASE,
+    ),
+)
 ROUTER_PATTERNS = (
     re.compile(r"项目.*(?:阶段|下一步)"),
     re.compile(r"(?:现有|existing).*(?:PRD|任务|task)", re.IGNORECASE),
@@ -68,6 +86,8 @@ COMMAND_PREFIX = ["python3", "-m", "unittest"]
 def route_prompt(prompt: str) -> str:
     if RUNNER_PATTERN.search(prompt):
         return "studio-runner"
+    if any(pattern.search(prompt) for pattern in SELF_IMPROVE_PATTERNS):
+        return "studio-self-improve"
     if any(pattern.search(prompt) for pattern in ONEDAY_PATTERNS):
         return "1d-platform-dev"
     if any(pattern.search(prompt) for pattern in SPEC_TO_CONTRACT_PATTERNS):
