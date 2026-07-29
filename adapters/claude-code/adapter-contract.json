@@ -15,6 +15,16 @@
   "providerProjectionRefreshAuthority": "validated-provider-evidence-stdin-only",
   "hookPayloadReviewEvidenceAuthority": false,
   "projectionProducerCreatesPass": false,
+  "supportsPullProtocol": true,
+  "pullProtocolActions": [
+    "continue",
+    "submit"
+  ],
+  "pullProtocolStateOwner": false,
+  "contractSchemaRole": "structural-only",
+  "actionContractValidator": "packages/studio-runner/scripts/action_result_contract.py",
+  "actionResultSchema": "packages/studio-runner/schemas/action-result.schema.json",
+  "actionSubmissionSchema": "packages/studio-runner/schemas/action-submission.schema.json",
   "trackedSnapshotHashRule": "sha256(git_entry_mode + NUL + file_content)",
   "lifecycleEvents": [
     "PreToolUse",

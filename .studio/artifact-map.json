@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "authorityRoot": ".",
+  "conflictPolicy": "fail-and-report",
+  "artifacts": [
+    {
+      "kind": "product",
+      "path": "docs/PRD.md",
+      "editable": true
+    },
+    {
+      "kind": "architecture",
+      "path": "docs/ARCHITECTURE.md",
+      "editable": true
+    },
+    {
+      "kind": "tasks",
+      "path": "contracts/tasks.json",
+      "editable": true
+    },
+    {
+      "kind": "tasks-human-projection",
+      "path": "docs/TASKS.md",
+      "editable": false,
+      "generatedFrom": "contracts/tasks.json"
+    }
+  ]
+}

@@ -50,7 +50,7 @@ Router 在实施前还执行变更深度分流：业务边界不变、同一模�
 | PRD Review Provider | 显式激活一轮只读 HTML 投影、选文批注、结构化回写、版本对比、不可覆盖归档与 hash 绑定完成事件 | 修改 canonical Markdown、决定产品口径、替代 pm-spec、默认公网暴露或伪造 Agent 已接管 |
 | spec-to-contract | 把已批准 PRD 和仓库事实编译为唯一机器 Task 源、DAG、写入 scope、验收和环境边界 | 产品决策、产品代码、runtime 状态、公司环境操作 |
 | action engine | canonical project state 的 CAS 写入与 action receipt | Story attempt/status/retry、长期设计正文 |
-| studio-runner | mission、单 Task、预算、review package、证据失效、提交计划 | 第二套 RunStore/EventLog/ReviewQueue |
+| studio-runner | mission、单 Task、预算、review package、证据失效、提交计划，以及无状态 `StudioActionResult` / `continue` / `submit` 合同 | 第二套 RunStore/EventLog/ReviewQueue，或替 Provider 保存 pull 状态 |
 | Main Seat | 在显式有限授权内选择下一 Task、retry/defer/pause、请求批准或规划修订 | 产品代码、验收、merge、数据库批准/apply、安装、全局配置、凭证、Mission 扩张 |
 | Studio Safe Runtime Provider | run-id、CAS snapshot、append-only event、lease/heartbeat、预算/retry/recovery、hash-bound process receipt | 产品/Git/数据库/全局写入；未配置 Adapter 时不启动真实 Agent |
 | Runner execution policy | Run Contract Bundle、Story/Batch/Phase check plan、严格 evidence inheritance、局部环境 defer | 合同正文副本、真实调度或运行状态 |
@@ -84,6 +84,7 @@ Router 在实施前还执行变更深度分流：业务边界不变、同一模�
 | 单次执行当前态 | Provider state.json | 项目长期合同 |
 | run 内读取索引 | Run Contract Bundle（artifact/section ID + hash） | 合同正文、第二份 PRD/Task |
 | Task 阅读与占用证据 | Provider 派生的 context plan/delivery receipt/occupancy projection | Task 定义、第二份 Story 状态账本 |
+| 单步 Agent 交接 | Provider 生成并绑定的 `StudioActionResult` + submission receipt | Adapter 私有状态、聊天摘要或第二份任务账本 |
 | 运行审计 | append-only event/progress | 当前态反推或手工覆盖 |
 | 性能指标 | Provider metric sample/aggregate（ID/hash/数字/分类） | 原始输出、合同正文、凭证、个人路径 |
 | review 闭环 | Provider review queue/results | PRD 或 reality ledger |
@@ -113,6 +114,25 @@ Router 每次只返回以下之一：
 - resume
 
 inspect 默认只读。bootstrap、配置、部署、run/resume 和其他外部副作用 action 必须 explicit。research 只有在存在批准的 research-question ID 时可选。
+
+Runner 与 Agent Adapter 之间使用 pull 协议，不把 Agent 变成长驻状态机：
+
+1. Adapter 以精确动作 `continue` 请求下一步，Provider 返回一个
+   `StudioActionResult`。
+2. `next_action_ready` 只开放结果中声明的 `writeTargets`，并附带
+   `readGroups` 与提交合同。结构化 PRD/架构/Task 工件可按 hash 绑定的字段组读取；
+   代码、测试、依赖源始终进入 `mustReadFull`，不能用摘要或字段选择器替代。
+3. `user_gate` 在展示问题前执行 `preResponseReadGate`；缺送达回执时不能向用户
+   提问，避免在未读产品上下文时制造伪澄清。
+4. Agent 用精确动作 `submit` 回传同一个 `requestRef`、合同 fingerprint、读取送达
+   回执与目标产物 hash。Provider 校验通过后，下一次 `continue` 才能推进。
+5. `repair_required` 只开放 envelope 中的目标、字段与写入范围，并返回精确
+   `resubmitAction`；有效内容默认保留，不允许整份重写。
+
+`StudioActionResult` 的状态为 `next_action_ready`、`user_gate`、
+`active_operation`、`repair_required`、`deferred`、`done`、`blocked` 或
+`failed`。`blocked` 必须包含可执行 blocker；临时环境约束和低信号停滞只能进入
+`deferred`。该合同是无状态校验层，不创建 RunStore、EventLog 或 ReviewQueue。
 
 action engine 保存的 project state 只含 artifact-map hash、revision、last action、receipt/run 指针；不复制 Task 清单或 Provider 的 Story 状态。写入使用 hash compare-and-swap、revision 单调递增、临时文件、fsync 和原子替换。合法前驱由唯一 transition matrix 明确列出；即使 CAS hash 与 revision 正确，`specify → finalize` 这类跳级也会在写入前失败。
 

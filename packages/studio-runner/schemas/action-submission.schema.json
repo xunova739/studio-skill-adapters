@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/studio-runner-action-submission.schema.json",
+  "title": "Studio pull action submission",
+  "$comment": "Structural shape only. scripts/action_result_contract.py is the required semantic validator.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "actionId",
+    "requestRef",
+    "runId",
+    "taskId",
+    "action",
+    "expectedGitHead",
+    "contractHash",
+    "sources",
+    "readReceipts",
+    "targetReceipts",
+    "payload",
+    "submissionHash"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "actionId": { "$ref": "#/$defs/id" },
+    "requestRef": { "$ref": "#/$defs/requestRef" },
+    "runId": { "$ref": "#/$defs/id" },
+    "taskId": { "$ref": "#/$defs/id" },
+    "action": { "enum": ["continue", "submit"] },
+    "expectedGitHead": { "$ref": "#/$defs/gitHead" },
+    "contractHash": { "$ref": "#/$defs/hash" },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/sourceRequirement" }
+    },
+    "readReceipts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/readReceipt" }
+    },
+    "targetReceipts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/targetReceipt" }
+    },
+    "payload": { "type": "object" },
+    "submissionHash": { "$ref": "#/$defs/hash" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "gitHead": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "path": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\]+$"
+    },
+    "field": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "targetMode": { "enum": ["field_patch", "scoped_patch", "response"] },
+    "requestRef": {
+      "type": "object",
+      "required": ["resultId", "actionResultHash"],
+      "properties": {
+        "resultId": { "$ref": "#/$defs/id" },
+        "actionResultHash": { "$ref": "#/$defs/hash" }
+      },
+      "additionalProperties": false
+    },
+    "readGroup": {
+      "type": "object",
+      "required": ["groupId", "fields"],
+      "properties": {
+        "groupId": { "$ref": "#/$defs/id" },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/field" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sourceRequirement": {
+      "type": "object",
+      "required": ["path", "sourceKind", "contentHash", "mustReadFull", "readGroups"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "sourceKind": {
+          "enum": ["structured_contract", "code", "test", "dependency"]
+        },
+        "contentHash": { "$ref": "#/$defs/hash" },
+        "mustReadFull": { "type": "boolean" },
+        "readGroups": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/readGroup" }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "sourceKind": { "enum": ["code", "test", "dependency"] }
+            },
+            "required": ["sourceKind"]
+          },
+          "then": {
+            "properties": {
+              "mustReadFull": { "const": true },
+              "readGroups": { "maxItems": 0 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "sourceKind": { "const": "structured_contract" },
+              "mustReadFull": { "const": true }
+            },
+            "required": ["sourceKind", "mustReadFull"]
+          },
+          "then": {
+            "properties": {
+              "readGroups": { "maxItems": 0 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "sourceKind": { "const": "structured_contract" },
+              "mustReadFull": { "const": false }
+            },
+            "required": ["sourceKind", "mustReadFull"]
+          },
+          "then": {
+            "properties": {
+              "readGroups": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "readReceipt": {
+      "type": "object",
+      "required": ["path", "sourceKind", "contentHash", "fullRead", "deliveredGroupIds"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "sourceKind": {
+          "enum": ["structured_contract", "code", "test", "dependency"]
+        },
+        "contentHash": { "$ref": "#/$defs/hash" },
+        "fullRead": { "type": "boolean" },
+        "deliveredGroupIds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "targetReceipt": {
+      "type": "object",
+      "required": ["targetId", "path", "mode", "submitted", "payloadHash"],
+      "properties": {
+        "targetId": { "$ref": "#/$defs/id" },
+        "path": { "$ref": "#/$defs/path" },
+        "mode": { "$ref": "#/$defs/targetMode" },
+        "submitted": { "type": "boolean" },
+        "payloadHash": { "$ref": "#/$defs/hash" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

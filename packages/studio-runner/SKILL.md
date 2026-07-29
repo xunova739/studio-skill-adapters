@@ -55,8 +55,8 @@ the closed evidence.
 3. Initialize one body-free Run Contract Bundle for the run. Cache only
    artifact/section identifiers and hashes plus Story-to-section references;
    invalidate drift instead of copying contract prose into another ledger.
-4. Ask the Provider for the existing run state. Do not create a second state
-   ledger.
+4. Read [references/pull-protocol.md](references/pull-protocol.md), then request
+   one Provider-owned action result. Do not create a second state ledger.
 5. For a direct lane, select at most one dependency-ready task. For a bounded
    Wave, give ready candidates to the Provider scheduler, which may select up
    to the Mission lane budget but still binds exactly one Task per lane. Never
@@ -194,7 +194,7 @@ grant automatic external writes and never move into the Router.
 
 ## Resources
 - `scripts/runner_contract.py`: pure validation and planning APIs.
-- `scripts/task_context_contract.py`: sidecar context/occupancy/handoff gates.
+- `scripts/task_context_contract.py` and `scripts/action_result_contract.py`: context and stateless pull gates.
 - `schemas/`: machine-readable mission, task, review, verdict, and commit-plan
-  contracts, including autonomy, authorization, and Main Seat decisions.
+  contracts, including pull actions, autonomy, authorization, and Main Seat.
 - `assets/`: copyable mission and Validator verdict starting points.
