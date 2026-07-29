@@ -91,6 +91,25 @@ Studio 自有的 `studio-safe-runtime` 与旧 Ralph run/resume 不是同一能�
 
 生产进程调用不经过 shell，只接受仓库固定 Provider registry 中的 adapter ID、明确 executable/hash、唯一项目内 entry point/hash、真实 cwd、空环境和 1–600 秒 timeout。调用方自造 approval、`/bin/sh`、`env`、通用文件读取入口、未批准脚本、高权限、overwrite、auto-commit、push、deploy 一律拒绝。生产 registry 当前为空；独立 test-fixture API 不构成生产授权。
 
+## Agent pull 协议
+
+Codex、Claude Code 与未来 Adapter 只实现两个精确动作：`continue` 获取下一份
+`StudioActionResult`，`submit` 交回同一 `requestRef` 的结构化回执。Adapter
+不拥有 pull 状态，也不能把结果写成第二套任务状态；真实进度仍由 Provider
+run-id、CAS snapshot 与 append-only event 负责。
+
+Provider 返回 `next_action_ready` 时必须同时给出 hash 绑定的读取组、精确写入
+目标和 submission 合同。字段级读取只适用于结构化合同工件；产品代码、测试与
+依赖源仍要求完整送达。返回 `user_gate` 时，Adapter 必须先完成
+`preResponseReadGate` 再展示问题。返回 `repair_required` 时，只能修复
+envelope 指定的 target、field 与 write scope，并用其中的精确 resubmit action
+重新提交。`blocked` 需要可执行 blocker；暂时缺环境或资源进入 `deferred`。
+
+Schema 与纯校验器位于 `packages/studio-runner/schemas/action-*.schema.json` 和
+`packages/studio-runner/scripts/action_result_contract.py`。Schema 只校验闭合结构，
+Adapter 还必须调用 Python semantic validator；两者都不启动 Agent、
+不执行写入、不创建运行态；Adapter 声明 `pullProtocolStateOwner=false`。
+
 ## 长链执行策略
 
 `execution-policy.json` 与纯函数 `scripts/execution_policy.py` 定义未来可运行 Provider 必须满足的调度边界；它们不启动 Ralph、不写 run state，也不会放开当前 run/resume 阻断：

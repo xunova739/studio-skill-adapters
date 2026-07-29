@@ -1,0 +1,350 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://autonomous-studio.local/schemas/studio-runner-action-result.schema.json",
+  "title": "Unified StudioActionResult pull response",
+  "$comment": "Structural shape only. scripts/action_result_contract.py is the required semantic validator.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "resultId",
+    "runId",
+    "taskId",
+    "status",
+    "action",
+    "expectedGitHead",
+    "contractHash",
+    "summary",
+    "sources",
+    "nextAction",
+    "userGate",
+    "repair",
+    "blockers",
+    "deferredReason",
+    "operation",
+    "failure",
+    "studioActionResultHash"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "resultId": { "$ref": "#/$defs/id" },
+    "runId": { "$ref": "#/$defs/id" },
+    "taskId": { "$ref": "#/$defs/id" },
+    "status": {
+      "enum": [
+        "next_action_ready",
+        "user_gate",
+        "active_operation",
+        "repair_required",
+        "deferred",
+        "done",
+        "blocked",
+        "failed"
+      ]
+    },
+    "action": { "enum": ["continue", "submit"] },
+    "expectedGitHead": { "$ref": "#/$defs/gitHead" },
+    "contractHash": { "$ref": "#/$defs/hash" },
+    "summary": { "type": "string", "minLength": 1 },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/sourceRequirement" }
+    },
+    "nextAction": {
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/nextAction" }]
+    },
+    "userGate": {
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/userGate" }]
+    },
+    "repair": {
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/repair" }]
+    },
+    "blockers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/blocker" }
+    },
+    "deferredReason": { "type": ["string", "null"], "minLength": 1 },
+    "operation": {
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/operation" }]
+    },
+    "failure": {
+      "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/failure" }]
+    },
+    "studioActionResultHash": { "$ref": "#/$defs/hash" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "gitHead": { "type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$" },
+    "path": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^\\\\]+$"
+    },
+    "field": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "targetMode": { "enum": ["field_patch", "scoped_patch", "response"] },
+    "readGroup": {
+      "type": "object",
+      "required": ["groupId", "fields"],
+      "properties": {
+        "groupId": { "$ref": "#/$defs/id" },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/field" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "sourceRequirement": {
+      "type": "object",
+      "required": ["path", "sourceKind", "contentHash", "mustReadFull", "readGroups"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "sourceKind": {
+          "enum": ["structured_contract", "code", "test", "dependency"]
+        },
+        "contentHash": { "$ref": "#/$defs/hash" },
+        "mustReadFull": { "type": "boolean" },
+        "readGroups": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/readGroup" }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "sourceKind": { "enum": ["code", "test", "dependency"] }
+            },
+            "required": ["sourceKind"]
+          },
+          "then": {
+            "properties": {
+              "mustReadFull": { "const": true },
+              "readGroups": { "maxItems": 0 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "sourceKind": { "const": "structured_contract" },
+              "mustReadFull": { "const": true }
+            },
+            "required": ["sourceKind", "mustReadFull"]
+          },
+          "then": {
+            "properties": {
+              "readGroups": { "maxItems": 0 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "sourceKind": { "const": "structured_contract" },
+              "mustReadFull": { "const": false }
+            },
+            "required": ["sourceKind", "mustReadFull"]
+          },
+          "then": {
+            "properties": {
+              "readGroups": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "nextAction": {
+      "type": "object",
+      "required": ["action", "reason", "sources", "writeTargets", "submissionContract"],
+      "properties": {
+        "action": { "enum": ["continue", "submit"] },
+        "reason": { "type": "string", "minLength": 1 },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/sourceRequirement" }
+        },
+        "writeTargets": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/writeTarget" }
+        },
+        "submissionContract": {
+          "type": "object",
+          "required": ["action", "requiredTargetIds"],
+          "properties": {
+            "action": { "enum": ["continue", "submit"] },
+            "requiredTargetIds": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/id" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "writeTarget": {
+      "type": "object",
+      "required": ["targetId", "path", "mode", "required"],
+      "properties": {
+        "targetId": { "$ref": "#/$defs/id" },
+        "path": { "$ref": "#/$defs/path" },
+        "mode": { "$ref": "#/$defs/targetMode" },
+        "required": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "userGate": {
+      "type": "object",
+      "required": ["gateId", "gateKind", "prompt", "preResponseReadGate", "allowedActions"],
+      "properties": {
+        "gateId": { "$ref": "#/$defs/id" },
+        "gateKind": {
+          "enum": ["pre_response_read", "approval_required", "clarification_required"]
+        },
+        "prompt": { "type": "string", "minLength": 1 },
+        "preResponseReadGate": {
+          "type": "object",
+          "required": ["required", "readBeforeResponding", "sources"],
+          "properties": {
+            "required": { "type": "boolean" },
+            "readBeforeResponding": { "type": "boolean" },
+            "sources": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/sourceRequirement" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "allowedActions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["continue", "submit"] }
+        }
+      },
+      "additionalProperties": false
+    },
+    "repair": {
+      "type": "object",
+      "required": ["fingerprint", "targetId", "path", "field", "writeScope", "resubmit"],
+      "properties": {
+        "fingerprint": { "$ref": "#/$defs/hash" },
+        "targetId": { "$ref": "#/$defs/id" },
+        "path": { "$ref": "#/$defs/path" },
+        "field": { "type": "string", "minLength": 1 },
+        "writeScope": {
+          "type": "object",
+          "required": ["paths", "mode"],
+          "properties": {
+            "paths": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/path" }
+            },
+            "mode": { "enum": ["field_patch", "scoped_patch"] }
+          },
+          "additionalProperties": false
+        },
+        "resubmit": {
+          "type": "object",
+          "required": ["action", "requiredFields"],
+          "properties": {
+            "action": { "enum": ["continue", "submit"] },
+            "requiredFields": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "$ref": "#/$defs/field" }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "blocker": {
+      "type": "object",
+      "required": ["blockerId", "code", "target", "reason", "actionable", "nextAction", "evidenceRefs"],
+      "properties": {
+        "blockerId": { "$ref": "#/$defs/id" },
+        "code": { "$ref": "#/$defs/id" },
+        "target": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 1 },
+        "actionable": { "const": true },
+        "nextAction": { "type": "string", "minLength": 1 },
+        "evidenceRefs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "additionalProperties": false
+    },
+    "operation": {
+      "type": "object",
+      "required": ["operationId", "provider", "receiptHash"],
+      "properties": {
+        "operationId": { "$ref": "#/$defs/id" },
+        "provider": { "$ref": "#/$defs/id" },
+        "receiptHash": { "$ref": "#/$defs/hash" }
+      },
+      "additionalProperties": false
+    },
+    "failure": {
+      "type": "object",
+      "required": ["code", "message", "evidenceRefs"],
+      "properties": {
+        "code": { "$ref": "#/$defs/id" },
+        "message": { "type": "string", "minLength": 1 },
+        "evidenceRefs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "next_action_ready" } } },
+      "then": { "properties": { "nextAction": { "$ref": "#/$defs/nextAction" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "user_gate" } } },
+      "then": { "properties": { "userGate": { "$ref": "#/$defs/userGate" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "active_operation" } } },
+      "then": { "properties": { "operation": { "$ref": "#/$defs/operation" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "repair_required" } } },
+      "then": { "properties": { "repair": { "$ref": "#/$defs/repair" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "deferred" } } },
+      "then": { "required": ["deferredReason"], "properties": { "deferredReason": { "type": "string", "minLength": 1 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "blocked" } } },
+      "then": { "properties": { "blockers": { "minItems": 1 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "failed" } } },
+      "then": { "properties": { "failure": { "$ref": "#/$defs/failure" } } }
+    }
+  ]
+}

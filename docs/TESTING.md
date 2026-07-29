@@ -40,6 +40,11 @@ PRD Review Provider 的聚焦测试覆盖：版本单调且不可覆盖、上一
 - inspect 零副作用、显式 action 和双 Task 源拒绝。
 - 官方 Hook stdin、环境变量冲突、malformed fail-closed。
 - Context preview/apply/idempotence/TOCTOU。
+- 根 artifact map 可自检，并把 `contracts/tasks.json` 识别为唯一 editable
+  Task 源、`docs/TASKS.md` 识别为生成投影。
+- `StudioActionResult` 八种状态、精确 `continue`/`submit`、字段读取送达、
+  pre-response gate、写目标与 repair envelope 的正负校验；`blocked` 缺少可执行
+  blocker 必须失败，临时约束走 `deferred`。
 - Mission、单 Task、check/verdict/hash/recovery、合法 action 边与两提交 message/receipt 绑定。
 - Full Planner/Researcher/Executor/fresh Validator/Coordinator 权限矩阵；Lite/Standard 无角色事件账本。
 - Code Executor / Database Schema Executor 角色互斥、Task/Mission 数据库字段、能力矩阵与 scope 约束。

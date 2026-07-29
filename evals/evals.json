@@ -131,6 +131,21 @@
       ]
     },
     {
+      "id": "pull-action-result-contract",
+      "kind": "command",
+      "command": [
+        "python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_action_result_contract.py",
+        "-v"
+      ]
+    },
+    {
       "id": "router-runner-binding",
       "kind": "command",
       "command": [

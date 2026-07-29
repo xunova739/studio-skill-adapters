@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from module_loader import load_module
+from module_loader import REPO_ROOT, load_module
 
 
 class ActionEngineTests(unittest.TestCase):
@@ -110,6 +110,18 @@ class ActionEngineTests(unittest.TestCase):
             self.assertEqual(
                 artifact_map["artifacts"]["tasks"]["projections"], ["docs/TASKS.md"]
             )
+
+    def test_repository_root_uses_contract_tasks_as_canonical_source(self) -> None:
+        artifact_map = self.module.discover_artifact_map(REPO_ROOT)
+
+        self.assertEqual(artifact_map["source"], ".studio/artifact-map.json")
+        self.assertEqual(
+            artifact_map["artifacts"]["tasks"]["path"], "contracts/tasks.json"
+        )
+        self.assertTrue(artifact_map["artifacts"]["tasks"]["editable"])
+        self.assertEqual(
+            artifact_map["artifacts"]["tasks"]["projections"], ["docs/TASKS.md"]
+        )
 
     def test_default_inspect_is_read_only_and_selects_one_action(self) -> None:
         with TemporaryDirectory() as tmp:
