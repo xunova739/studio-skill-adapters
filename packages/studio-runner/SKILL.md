@@ -89,6 +89,8 @@ the closed evidence.
 9. Accept only a structured `PASS`, `RETRY`, `DEFERRED`, or `BLOCKED` verdict.
    Missing evidence, non-zero checks, mutable product access, prior commit, or
    any hash drift fails closed.
+   Apply [the verdict-to-finalize recovery contract](references/verdict-finalize-recovery.md): persist
+   verdicts, forbid open-ended stdin, isolate control/test writes, preserve attempts, and recover dead leases without repeating unchanged work.
 10. Reconcile prior `passed`/`schema_verified` evidence only when definition,
     acceptance, ancestor commit, scope product, relevant contract sections, and
     zero-exit replayed checks all match. Existing code alone is never PASS.
@@ -191,10 +193,8 @@ only its own routes. An available bot message route still requires explicit reci
 content, and identity authorization. GitHub publication is limited to the configured
 repository through an explicit demand branch and draft PR. These routes do not
 grant automatic external writes and never move into the Router.
-
 ## Resources
 - `scripts/runner_contract.py`: pure validation and planning APIs.
 - `scripts/task_context_contract.py`: sidecar context/occupancy/handoff gates.
-- `schemas/`: machine-readable mission, task, review, verdict, and commit-plan
-  contracts, including autonomy, authorization, and Main Seat decisions.
+- `schemas/`: machine-readable mission, review, verdict, commit and autonomy contracts.
 - `assets/`: copyable mission and Validator verdict starting points.
