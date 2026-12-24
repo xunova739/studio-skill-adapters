@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from copy import deepcopy
+from datetime import date
 from hashlib import sha256
 import json
 import os
@@ -359,6 +360,196 @@ def _detect_cycle(tasks: list[dict[str, Any]]) -> None:
         visit(task_id)
 
 
+def _index(rows: Any, field: str) -> dict[str, dict]:
+    if not isinstance(rows, list):
+        raise ContractError(f"{field} must be an array")
+    result = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ContractError(f"{field}: expected object")
+        key = _string(row.get("id"), field)
+        if not ID_RE.fullmatch(key) or key in result or key != row["id"]:
+            raise ContractError(f"{field}: duplicate or invalid id {key}")
+        result[key] = row
+    return result
+
+
+def _catalog(rows: Any) -> dict[str, dict]:
+    modules = _index(rows, "modules")
+    names: set[str] = set()
+    for key, module in modules.items():
+        if not re.fullmatch(r"MOD-[A-Za-z0-9][A-Za-z0-9._-]*", key) or module.get("status") not in ("active", "retired"):
+            raise ContractError(f"{key}: invalid module id or status")
+        for field in ("name", "owner", "responsibility"):
+            _string(module.get(field), key + "." + field)
+        for name in [module["name"], *_string_list(module.get("aliases"), key + ".aliases")]:
+            token = "".join(name.casefold().split())
+            if token in names:
+                raise ContractError(f"{key}: duplicate module name or alias {name}")
+            names.add(token)
+        _string_list(module.get("pages", []), key + ".pages")
+    return modules
+
+
+def _current_rule(rule: dict, rows: Any, day: date) -> None:
+    key = rule["id"]
+    version = _string(rule.get("version"), key + ".version")
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        raise ContractError(f"{key}: invalid policy index")
+    current = []
+    for row in rows:
+        if row.get("id") != key or row.get("status") != "active":
+            continue
+        try:
+            start = date.fromisoformat(row["effectiveFrom"])
+            stop = date.fromisoformat(row["effectiveTo"]) if row.get("effectiveTo") else None
+        except (KeyError, ValueError, TypeError) as exc:
+            raise ContractError(f"{key}: invalid effective date") from exc
+        if start <= day and (stop is None or day < stop):
+            current.append(row.get("version"))
+    if current != [version]:
+        raise ContractError(f"{key}: missing, conflicting or stale rule version {version}")
+
+
+def _action_coverage(sources: list, texts: dict, hashes: dict, tasks: list) -> dict:
+    """Check both directions. Legacy contracts without an action index stay readable."""
+    prds = [s["path"] for s in sources if s["kind"] == "prd"]
+    flows = [p for p in texts if PurePosixPath(p).name == "flow.json"]
+    headings = [m for path in prds for m in re.findall(
+        r"^##[ \t]+(ACT-[\w.-]+)(?=[ \t]|$)", texts[path], re.MULTILINE)]
+    if not headings and not flows:
+        return {"coverageMode": "legacy-structure-only"}
+    if len(prds) != 1 or len(flows) != 1 or not headings or len(headings) != len(set(headings)):
+        raise ContractError("need one PRD with unique ## ACT-... headings and one flow.json")
+    prd, path = prds[0], flows[0]
+    data = {s["path"] for s in sources if s["kind"] == "data"}
+
+    def read(ref: str) -> dict:
+        if not isinstance(ref, str) or ref not in data:
+            raise ContractError(f"undeclared data source: {ref}")
+        try:
+            obj = json.loads(texts[ref])
+        except ValueError as err:
+            raise ContractError(f"bad JSON: {ref}") from err
+        if not isinstance(obj, dict):
+            raise ContractError(f"expected object: {ref}")
+        return obj
+
+    flow = read(path)
+    if flow.get("prdSha256") != hashes[prd]:
+        raise ContractError("flow.json prdSha256 drift: review changes before regenerating")
+    if flow.get("scope") == "local-demo" and any(
+        task["environmentMode"] != "none" or task["executionRole"] != "code-executor"
+        for task in tasks
+    ):
+        raise ContractError("local-demo cannot enter external or database execution")
+    catalog = _string(flow.get("moduleSource"), "moduleSource")
+    modules = _catalog(read(catalog).get("modules"))
+    actions = _index(flow.get("actions"), "actions")
+    diff = set(headings) ^ actions.keys()
+    if diff:
+        raise ContractError(f"PRD vs flow.json mismatch: {sorted(diff)}")
+    policies = _index(flow.get("rules"), "rules")
+    commands = set(_string_list(flow.get("checks"), "checks", non_empty=True))
+    managed = {catalog, *(_string(row.get("source"), "rule.source") for row in policies.values())}
+    bound: dict[str, list] = {key: [] for key in actions}
+    for task in tasks:
+        refs = set(task["sourceRefs"])
+        ids = {anchor for ref in refs for src, anchor in [ref.rsplit("#", 1)]
+               if src == prd and anchor.startswith("ACT-")}
+        if len(ids) != 1 or not ids <= actions.keys():
+            raise ContractError(f"{task['id']}: expected one known action, found {sorted(ids)}")
+        key = next(iter(ids))
+        if {ref for ref in refs if ref.startswith(path + "#")} != {path + "#" + key}:
+            raise ContractError(f"{key}: mismatched flow.json reference")
+        if not set(task["checks"]) <= commands:
+            raise ContractError(f"{key}: check outside project check inventory")
+        bound[key].append(task)
+
+    blocked, covered = [], []
+    used_cases: set[str] = set()
+    impact = {}
+    day = date.today()
+    for key, action in actions.items():
+        group = bound[key]
+        module_id = _string(action.get("moduleId"), key + ".moduleId")
+        module = modules.get(module_id)
+        if action.get("status") == "blocked":
+            _string(action.get("reason"), key + ".reason")
+            if group:
+                raise ContractError(f"{key}: blocked action must have no task")
+            blocked.append(key)
+            continue
+        if not module or module["status"] != "active":
+            raise ContractError(f"{key}: unknown or retired module {module_id}")
+        if "pageId" in action and action["pageId"] not in module.get("pages", []):
+            raise ContractError(f"{key}: page outside module")
+        if action.get("status") != "approved" or not group:
+            raise ContractError(f"{key}: approval or task missing")
+        for dependency in _string_list(action.get("requires", []), key + ".requires"):
+            prerequisites = {t["id"] for t in bound.get(dependency, [])}
+            if dependency == key or not prerequisites or not any(
+                prerequisites.intersection(t["dependsOn"]) for t in group
+            ):
+                raise ContractError(f"{key}: missing or blocked dependency {dependency}")
+        required = {catalog + "#" + module_id}
+        rule_ids = _string_list(action.get("rules"), key + ".rules")
+        for rule_id in rule_ids:
+            if rule_id not in policies:
+                raise ContractError(f"{key}: missing rule {rule_id}")
+            rule = policies[rule_id]
+            src = _string(rule.get("source"), rule_id + ".source")
+            _current_rule(rule, read(src).get("rules"), day)
+            required.add(src + "#" + rule_id)
+        if any({ref for ref in t["sourceRefs"] if ref.rsplit("#", 1)[0] in managed}
+               != required for t in group):
+            raise ContractError(f"{key}: unbound module or rule source")
+        actors = action.get("actors")
+        if not isinstance(actors, dict):
+            raise ContractError(f"{key}: missing actors")
+        for role in ("allowed", "forbidden"):
+            roles = set(_string_list(actors.get(role), key + "." + role, non_empty=role == "allowed"))
+            if any(set(t["actors"][role]) != roles for t in group):
+                raise ContractError(f"{key}: {role} roles differ")
+        if set(actors["allowed"]) & set(actors["forbidden"]):
+            raise ContractError(f"{key}: conflicting roles")
+        for field in ("writes", "sideEffects", "mustNot"):
+            expected = set(_string_list(action.get(field), key + "." + field, non_empty=field=="mustNot"))
+            actual = {value for t in group for value in t[field]}
+            if field == "mustNot":
+                if any(not expected <= set(t[field]) for t in group):
+                    raise ContractError(f"{key}: missing mustNot")
+            elif expected != actual:
+                raise ContractError(f"{key}: {field} mismatch")
+        edges = action.get("stateTransitions")
+        if not isinstance(edges, list):
+            raise ContractError(f"{key}: missing stateTransitions")
+        for edge in edges:
+            _validate_transition(edge, key)
+        if {_canonical(e) for e in edges} != {_canonical(e) for t in group for e in t["stateTransitions"]}:
+            raise ContractError(f"{key}: stateTransitions mismatch")
+        cases = set(_string_list(action.get("cases"), key + ".cases", non_empty=True))
+        linked = set()
+        for task in group:
+            for ac in task["acceptanceCriteria"]:
+                match = re.match(r"^\[([A-Za-z0-9_.-]+)\]\s+(.+)", ac.strip(), re.S)
+                if not match or VAGUE_ACCEPTANCE.fullmatch(match.group(2).strip()):
+                    raise ContractError(f"{task['id']}: missing case prefix or vague outcome")
+                linked.add(match.group(1))
+        if cases != linked or cases & used_cases:
+            raise ContractError(f"{key}: missing, unexpected or reused cases {sorted(cases ^ linked)}")
+        used_cases.update(cases)
+        impact[key] = {"module": module_id, "page": action.get("pageId"), "rules": rule_ids,
+                       "tasks": [t["id"] for t in group], "cases": sorted(cases)}
+        covered.append(key)
+    if "uiCases" in flow:
+        unknown = set(_string_list(flow["uiCases"], "uiCases")) - used_cases
+        if unknown:
+            raise ContractError(f"unbound UI cases: {sorted(unknown)}")
+    return {"coverageMode":"actions", "coveredActions":covered, "blockedActions":blocked,
+            "evaluatedOn":day.isoformat(), "impact":impact}
+
+
 def _validate_contract(
     contract: dict[str, Any], root: Path, *, check_hash: bool
 ) -> dict[str, Any]:
@@ -420,6 +611,7 @@ def _validate_contract(
         "schemaVersion": SCHEMA_VERSION,
         "sourceArtifacts": len(sources),
         "tasks": len(tasks),
+        **_action_coverage(sources, source_texts, source_hashes, normalized),
         "sourceRefs": len(
             {ref for task in normalized for ref in task["sourceRefs"]}
         ),
@@ -477,6 +669,7 @@ def _parser() -> argparse.ArgumentParser:
         subparser = subparsers.add_parser(command)
         subparser.add_argument("--project-root", required=True)
         subparser.add_argument("--input", required=True)
+        subparser.add_argument("--require-flow", action="store_true", help="Reject legacy structure-only checks")
         if command == "stamp":
             subparser.add_argument("--output", required=True)
     return parser
@@ -490,12 +683,15 @@ def main() -> int:
     contract = _load_json(Path(args.input).expanduser())
     if args.command == "stamp":
         stamped = _stamp(contract, root)
-        output = Path(args.output).expanduser()
-        _atomic_write(output, stamped)
         summary = _validate_contract(stamped, root, check_hash=True)
-        summary["output"] = str(output)
     else:
         summary = _validate_contract(contract, root, check_hash=True)
+    if args.require_flow and summary["coverageMode"] != "actions":
+        raise ContractError("action coverage required: supply a PRD with ## ACT-... and flow.json")
+    if args.command == "stamp":
+        output = Path(args.output).expanduser()
+        _atomic_write(output, stamped)
+        summary["output"] = str(output)
     print(json.dumps(summary, ensure_ascii=False, sort_keys=True))
     return 0
 

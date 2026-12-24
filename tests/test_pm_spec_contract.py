@@ -50,7 +50,10 @@ class PmSpecContractTests(unittest.TestCase):
             )
         )
         self.assertEqual(evals["skill_name"], "pm-spec")
-        self.assertEqual(len(evals["evals"]), 7)
+        ids = [item["id"] for item in evals["evals"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        for item in evals["evals"]:
+            self.assertTrue(item["expected_output"].strip())
         prompts = "\n".join(item["prompt"] for item in evals["evals"])
         self.assertIn("文件或链接", prompts)
         self.assertIn("审批组件", prompts)
@@ -59,6 +62,44 @@ class PmSpecContractTests(unittest.TestCase):
         self.assertIn("日期格式显示错了", prompts)
         self.assertIn("不要写一份很长的 PRD", prompts)
         self.assertIn("换电脑继续填写", prompts)
+
+    def test_product_decisions_are_testable_without_deploying(self) -> None:
+        for marker in (
+            "产品架构",
+            "交互取舍",
+            "角色",
+            "结果未知",
+            "## ACT-EDIT",
+            "interactive-prototype",
+            "flow.json",
+        ):
+            self.assertIn(marker, self.skill)
+        cases = json.loads(
+            (REPO_ROOT / "packages/pm-spec/evals/evals.json").read_text(encoding="utf-8")
+        )["evals"]
+        # Check the oracle for each independent risk, not a frozen case count.
+        for scenario, expected in (
+            ("统一模块命名", ("模块目录", "旧名", "停用")),
+            ("批量借出", ("模块", "数据流", "部分成功", "保留")),
+            ("生效日期", ("在途", "待确认", "重算")),
+            ("仅复刻", ("interactive-prototype", "1:1")),
+            ("实施合同", ("spec-to-contract", "不重写")),
+        ):
+            with self.subTest(scenario=scenario):
+                self.assertTrue(any(
+                    scenario in case["prompt"] and
+                    all(term in case["expected_output"] for term in expected)
+                    for case in cases
+                ))
+
+    def test_new_projects_and_renames_use_one_module_directory(self) -> None:
+        architecture = (
+            REPO_ROOT / "packages/pm-spec/references/product-architecture.md"
+        ).read_text(encoding="utf-8")
+        for key in ("moduleSource", "moduleId", "pageId"):
+            self.assertIn(key, self.skill)
+        for term in ("modules.json", "aliases", "retired", "查重", "改名", "停用"):
+            self.assertIn(term, architecture)
 
     def test_optional_handoffs_do_not_replace_product_contract(self) -> None:
         self.assertIn("`agents-map`", self.skill)

@@ -1,7 +1,7 @@
 interface:
   display_name: "PM Spec"
-  short_description: "Write B2B product specs from full-chain analysis"
-  default_prompt: "Use $pm-spec to analyze the full business chain, exceptions, data semantics, and permissions before recommending and writing the product spec."
+  short_description: "定义产品架构、交互取舍、数据状态及验收，交接原型与开发"
+  default_prompt: "用 $pm-spec 核对现状和有效规则，从目标拆解模块、数据流和交互取舍，画出主流程，按业务动作列出状态分支与可验证结果。"
 
 policy:
   allow_implicit_invocation: true

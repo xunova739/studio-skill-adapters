@@ -1,7 +1,7 @@
 ---
 name: spec-to-contract
 description: >-
-  将已经确认或已评审的产品 PRD 转换为 Studio 可执行、可校验、可追溯的机器实施合同。用户提到“把 PRD 拆成开发 Story/Task”“生成实施合同”“补 scopeFiles、依赖和验收门禁”“让弱模型按边界开发”“PRD 进入开发前检查”时必须使用。本 Skill 负责 PRD 到任务合同的编译、代码库映射、覆盖检查和交接，不负责需求探索、不替代 pm-spec、不编写产品代码、不连接公司或生产环境。
+  把已确认 PRD 的业务动作编译为开发任务，核对项目模块、现行规则、状态、权限、原型场景与实施覆盖。用于拆 Story、检查遗漏、交接开发和变更影响分析。未决产品选择交 pm-spec，页面复刻和点击回放交 interactive-prototype。
 ---
 
 # Spec to Contract
@@ -41,30 +41,13 @@ description: >-
 ### 1. 解析权威材料
 优先使用项目显式 `.studio/artifact-map.json`。没有时遵守现有 `.planning/`、`.specs/`、`docs/` 和项目规则的优先级。
 
-为每条可实施需求建立稳定引用，例如：
+先取当前模块目录、已生效规则及批准的动作集合。核对各自的版本、时点、归属与来源。产品文档描述本次差异，历史文档和原型不能决定当前有效口径。现行依据缺失或冲突时退回受影响动作，禁止自动挑最新文件或从示例反推阈值。
 
-```text
-PRD#US-014
-PRD#FR-027
-PERMISSIONS#ROLE-006
-DATA#RPC-OFFER-003
-TESTS#TC-OFFER-011
-```
+### 2. 从业务动作反查覆盖
 
-引用必须能在源文件中找到，不能凭空生成“看起来合理”的编号。
+新规格按[动作交接协议](references/flow.md)从已确认的 PRD 派生 `flow.json`，原型、任务和测试共用。先看原始输入及当前页面，核对是否漏了隐含的入口、批处理、回执与恢复。逐动作按[实施映射](references/mapping-rules.md)追到数据主体、角色、状态边、读写、副作用、禁止项和用例。对照原型盘点及真实回放；原型通过不能证明线上行为。
 
-### 2. 做业务覆盖盘点
-逐节点提取：
-
-- 用户操作和可观察结果；
-- 允许角色与禁止角色；
-- 前置状态、成功状态和非法状态边；
-- 创建、更新、追加写和不得覆盖的事实；
-- 事件、审计、任务、通知、文件和外部调用副作用；
-- 并发、重复提交、权限撤销、资源耗尽、失败回滚和恢复；
-- 明确的 Non-goals 与“不影响什么”。
-
-读取 `references/mapping-rules.md`，按映射表把每类产品要求转成合同字段和验收证据。
+`blocked` 和依赖未决条件的后续动作不得进入执行。单独列出阻塞原因和需补证据；无独立可交付部分时不造空任务。保留旧合同只读检查能力，迁移时先建立独立的完整需求集合，再确认动作映射。
 
 ### 3. 只读映射代码库
 沿现有调用链定位真实实现面：
@@ -131,12 +114,12 @@ Evidence <检查或证据类型>
 
 ```bash
 python3 scripts/contract_tool.py stamp \
-  --project-root <project-root> \
+  --project-root <project-root> --require-flow \
   --input <draft-contract.json> \
   --output <canonical-task-source.json>
 
 python3 scripts/contract_tool.py validate \
-  --project-root <project-root> \
+  --project-root <project-root> --require-flow \
   --input <canonical-task-source.json>
 ```
 
@@ -147,10 +130,10 @@ python3 scripts/contract_tool.py validate \
 - scope 路径安全且非空；
 - acceptance/check/mustNot 不为空；
 - 公司、数据库和普通代码角色边界；
-- 所有源引用至少被一个 Task 覆盖；
+- PRD 动作、模块、规则版本、验收编号、实现任务双向对齐。读取 impact 反查变更，逐项重验在途与历史对象；
 - 没有把 runtime status、attempt、pass 或 commit 混入定义源。
 
-校验失败时修改合同，不得修改脚本或 Schema 放宽标准。
+校验失败先定位权威来源。业务口径变化先修正来源、确认影响、重新派生，再生成任务。禁止仅刷新摘要掩盖过期规则。检查命令只和已核实的项目命令清单对照，校验器不执行命令。实际运行、退出状态和断言由独立验证负责。
 
 ### 7. 独立合同复核
 
@@ -190,7 +173,7 @@ Reviewer 返回 `pass` 或带字段路径的 `retry`。不得让合同编写者�
 ## 完成条件
 
 - PRD/架构/权限/数据/测试源均被 hash 绑定；
-- 每个 `sourceRef` 存在并至少映射到一个 Task；
+- 每个批准动作均有对应任务，每个任务都能回指批准动作。阻塞分支另列，不能声称全范围完成；
 - 每个 Task 都有合法 scope、验收、检查、禁止项、角色和环境模式；
 - DAG 无环且外部/公司 Task 不进入本地自动执行；
 - `scopeFiles` 保持最小写入边界，完整读取责任已交给 Task Context Compiler；
