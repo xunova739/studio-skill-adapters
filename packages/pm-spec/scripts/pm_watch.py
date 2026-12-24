@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import subprocess
 import sys
 import tempfile
 
@@ -72,7 +73,7 @@ def initialize(config, state, script, hooks):
     need(not script.exists() or script.read_bytes() == source,
          "项目提醒脚本版本不同，请先审查差异，未覆盖")
     command = "python3 -I -B " + shlex.quote(str(script)) + " hook"
-    for event in ("SessionStart", "UserPromptSubmit", "Stop"):
+    for event in ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop"):
         groups = events.setdefault(event, [])
         need(isinstance(groups, list), f"无效的 {event} 配置")
         installed = False
@@ -84,7 +85,10 @@ def initialize(config, state, script, hooks):
                 if item.get("command") == command:
                     installed = True
         if not installed:
-            groups.append({"hooks": [{"type": "command", "command": command, "timeout": 5}]})
+            new_group: dict = {"hooks": [{"type": "command", "command": command, "timeout": 5}]}
+            if event == "PostToolUse":
+                new_group["matcher"] = "^(apply_patch|Edit|Write)$"
+            groups.append(new_group)
     config.mkdir(exist_ok=True)
     save(script, source)
     if not state.exists():
@@ -116,6 +120,73 @@ def check(root, modules, selected):
     return "\n".join(warnings)
 
 
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True,
+                          text=True, timeout=6, check=True).stdout.rstrip("\n")
+
+
+def manage_git(root, enable, modules_file):
+    """Register only this checkout. Never chain or replace somebody else's hook."""
+    need(Path(git(root, "rev-parse", "--show-toplevel")).resolve() == root,
+         "请指定 Git 工作区根目录")
+    configured = subprocess.run(["git", "-C", str(root), "config", "--get", "core.hooksPath"],
+                                capture_output=True, timeout=5)
+    need(configured.returncode == 1, "已有自定义 hooksPath，请由维护者合并调用")
+    common = Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    hooks = common / "hooks"
+    target = hooks / "post-commit"
+    need(not hooks.is_symlink() and not target.is_symlink(), "拒绝符号链接 Hook")
+    # Keep reviewed code outside the working tree and pin one path per installation.
+    runner = Path(__file__).resolve()
+    need(root not in runner.parents, "请从已审核的外部 Skill 目录运行安装命令")
+    quote = shlex.quote
+    marker = "# pm-review-v1 " + sha256(str(root).encode()).hexdigest()
+    extra = ""
+    if modules_file:
+        need(digest(root, modules_file), "模块目录不存在")
+        extra = " --modules-file " + quote(modules_file)
+    text = (f"#!/bin/sh\n{marker}\n"
+            f'[ "$(pwd -P)" = {quote(str(root))} ] || exit 0\n'
+            f'{quote(sys.executable)} -I -B {quote(str(runner))} git-event --root .{extra} >&2\n'
+            'exit 0\n')
+    if target.exists():
+        need(target.is_file() and target.read_text() == text,
+             "已有其他 post-commit 或内容已变，保留原文件。请由维护者合并调用")
+        if not enable:
+            target.unlink()
+            print("仅移除了本工作区匹配的提交提醒")
+        return
+    if enable:
+        hooks.mkdir(exist_ok=True)
+        with target.open("x") as handle:
+            handle.write(text)
+        target.chmod(0o700)
+        print("已登记本工作区的 Git 提交后提醒，不会阻止提交")
+
+
+def git_impact(root, modules_file):
+    if not modules_file:
+        return ""
+    need(digest(root, modules_file), "模块目录不存在")
+    scanner = Path(__file__).resolve().parents[2] / "spec-to-contract/scripts/check_impact.py"
+    need(scanner.is_file(), "影响检查工具缺失，请手动复核")
+    paths = git(root, "diff-tree", "--root", "--first-parent", "-m", "--no-commit-id",
+                "--no-renames", "--name-only", "-r", "-z", "HEAD").split("\0")
+    paths = sorted(set(filter(None, paths)))
+    if not paths:
+        return ""
+    need(len(paths) <= 300 and not any(p.startswith("-") for p in paths),
+         "提交范围需单独执行影响检查")
+    result = subprocess.run([sys.executable, "-B", str(scanner), "--root", str(root),
+                             "--modules", modules_file, "--changed", *paths],
+                            capture_output=True, text=True, timeout=10)
+    need(result.returncode in (0, 1), "提交影响分析失败，请手工核查")
+    report = json.loads(result.stdout)
+    names = "、".join(report["affectedModules"]) or "未识别"
+    return (f"提交影响模块：{names}。静态候选，需复核。"
+            f"未映射 {len(report['unmapped'])} 项，检查问题 {len(report['issues'])} 项。")
+
+
 def run(args):
     root = args.root.resolve(strict=True)
     config = root / ".codex"
@@ -127,6 +198,11 @@ def run(args):
         need(re.fullmatch(r"MOD-[a-zA-Z0-9][a-zA-Z0-9._-]*",key), "请使用稳定模块 ID，如 MOD-LOAN")
     if args.command == "init":
         initialize(config, state, script, hooks)
+        return 0
+    if args.command in ("enable-git","disable-git"):
+        if args.command == "enable-git":
+            need(state.exists() and load(state).get("modules"), "请先启用并登记模块")
+        manage_git(root, args.command == "enable-git", args.modules_file)
         return 0
     need(state.exists(), "未登记项目，请先 init")
     doc = load(state)
@@ -149,11 +225,18 @@ def run(args):
                         "reason":args.reason.strip()}
     else:
         message = check(root, modules, key)
+        if args.command == "git-event":
+            if message:
+                print(message)
+            impact = git_impact(root, args.modules_file)
+            if impact:
+                print(impact)
+            return 0
         if args.command == "hook":
             response = {}
             if message:
                 response["systemMessage"] = message
-                if args.event in ("SessionStart", "UserPromptSubmit"):
+                if args.event in ("SessionStart", "UserPromptSubmit", "PostToolUse"):
                     response["hookSpecificOutput"] = {"hookEventName": args.event, "additionalContext":message}
             print(json.dumps(response,ensure_ascii=False))
             return 0
@@ -167,11 +250,13 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="command",required=True)
-    for cmd in ("init","track","check","ack","hook"):
+    for cmd in ("init","track","check","ack","hook","enable-git","disable-git","git-event"):
         sub = subs.add_parser(cmd)
         default = Path(__file__).resolve().parents[1] if cmd == "hook" else Path.cwd()
         sub.add_argument("--root",type=Path,default=default)
         sub.add_argument("--module",required=cmd in ("track","ack"))
+        if cmd in ("enable-git","disable-git","git-event"):
+            sub.add_argument("--modules-file")
         if cmd == "track":
             sub.add_argument("--watch",action="append",required=True)
             sub.add_argument("--review",action="append",required=True)
@@ -183,11 +268,11 @@ def main():
             event = json.load(sys.stdin)
             need(isinstance(event,dict), "无效 Hook 输入")
             args.event = event.get("hook_event_name")
-            need(args.event in ("SessionStart","UserPromptSubmit","Stop"), "只支持会话开始、提交提示和结束")
+            need(args.event in ("SessionStart","UserPromptSubmit","PostToolUse","Stop"), "不支持的 Hook 事件")
             if event.get("cwd"):
                 Path(event["cwd"]).resolve().relative_to(args.root.resolve())
         return run(args)
-    except (KeyError,TypeError,OSError,ValueError) as exc:
+    except (KeyError,TypeError,OSError,ValueError,subprocess.SubprocessError) as exc:
         if args.command == "hook":
             print(json.dumps({"systemMessage":"项目提醒未完成，请在当前项目执行 pm_watch.py check。"},
                              ensure_ascii=False))
