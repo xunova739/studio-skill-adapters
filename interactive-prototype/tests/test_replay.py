@@ -7,6 +7,8 @@ import importlib.util
 from pathlib import Path
 from typing import Any
 import tempfile
+import subprocess
+import sys
 import unittest
 
 path = Path(__file__).resolve().parents[1] / "scripts" / "check_replay.py"
@@ -99,12 +101,21 @@ class ReplayTests(unittest.TestCase):
             file.write_bytes((json.dumps(value) + "\r\n").encode())
             self.replay["inputs"][label] = hashlib.sha256(file.read_bytes()).hexdigest()
             paths.append(file)
+        self.target = self.root / "dist"
+        self.target.mkdir()
+        (self.target / "index.html").write_text('<script src="ui/app.js"></script>')
+        (self.target / "ui").mkdir()
+        (self.target / "ui" / "app.js").write_text("start()")
+        self.replay.update(checker.snapshot(*paths, targets=[self.target]))
+        for item in self.replay["results"]:
+            trace = self.root / item["evidence"]
+            trace.write_text(json.dumps(dict(item, runSha256=self.replay["runSha256"])))
         return paths
 
     def strict_verify(self, paths):
         replay_path = self.root / "replay.json"
         replay_path.write_text(json.dumps(self.replay))
-        return checker.verify_files(*paths, replay_path, strict=True)
+        return checker.verify_files(*paths, replay_path, strict=True, targets=[self.target])
 
     def test_strict_binds_original_bytes(self):
         paths = self.strict_packet()
@@ -123,9 +134,96 @@ class ReplayTests(unittest.TestCase):
         paths = self.strict_packet()
         self.flow["uiCases"].append("T02")
         paths[0].write_text(json.dumps(self.flow))
-        self.replay["inputs"]["flow"] = hashlib.sha256(paths[0].read_bytes()).hexdigest()
+        self.replay.update(checker.snapshot(*paths, targets=[self.target]))
         with self.assertRaisesRegex(ValueError, "uiCases"):
             self.strict_verify(paths)
+
+    def test_source_or_asset_changes_require_new_observations(self):
+        paths = self.strict_packet()
+        asset = self.target / "ui" / "app.js"
+        original = asset.read_bytes()
+        for mutation in ("change", "delete", "rename", "add"):
+            with self.subTest(mutation=mutation):
+                new = self.target / "ui" / "new.js"
+                if mutation == "change":
+                    asset.write_bytes(b"new()")
+                elif mutation == "delete":
+                    asset.unlink()
+                elif mutation == "rename":
+                    asset.rename(new)
+                else:
+                    new.write_bytes(b"new()")
+                with self.assertRaisesRegex(ValueError, "inputs"):
+                    self.strict_verify(paths)
+                new.unlink(missing_ok=True)
+                asset.write_bytes(original)
+        self.assertTrue(self.strict_verify(paths)["strict"])
+        source = self.root / "feature.ts"
+        source.write_text("version1")
+        frozen = checker.snapshot(*paths, targets=[self.target, source])
+        source.write_text("version2")
+        self.assertNotEqual(frozen, checker.snapshot(*paths, targets=[self.target, source]))
+
+    def test_restamping_summary_alone_does_not_revalidate_old_evidence(self):
+        paths = self.strict_packet()
+        (self.target / "index.html").write_text("<main>updated</main>")
+        self.replay.update(checker.snapshot(*paths, targets=[self.target]))
+        with self.assertRaisesRegex(ValueError, "evidence"):
+            self.strict_verify(paths)
+
+    def test_strict_rejects_legacy_receipt_and_missing_fingerprint(self):
+        paths = self.strict_packet()
+        receipt = self.root / self.replay["results"][0]["evidence"]
+        trace = json.loads(receipt.read_bytes())
+        trace.pop("runSha256")
+        receipt.write_text(json.dumps(trace))
+        with self.assertRaisesRegex(ValueError, "evidence"):
+            self.strict_verify(paths)
+        self.replay.pop("runSha256")
+        self.replay["inputs"].pop("target")
+        with self.assertRaisesRegex(ValueError, "inputs"):
+            self.strict_verify(paths)
+        with self.assertRaisesRegex(ValueError, "target"):
+            checker.verify_files(*paths, self.root / "replay.json", strict=True)
+
+    def test_reject_empty_missing_and_linked_targets(self):
+        paths = self.strict_packet()
+        empty = self.root / "empty"
+        empty.mkdir()
+        linked = self.target / "cross"
+        linked.symlink_to(self.root)
+        for target in (empty, self.target, self.root / "missing", linked):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "target"):
+                checker.snapshot(*paths, targets=[target])
+
+    def test_snapshot_and_verify_cli(self):
+        paths = self.strict_packet()
+        cli = [sys.executable, "-B", str(path)]
+        args = ["--target", str(self.target), *map(str, paths)]
+        result = subprocess.run(cli + ["--snapshot"] + args, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        snap = json.loads(result.stdout)
+        self.assertEqual(snap, {k:self.replay[k] for k in ("inputs", "runSha256")})
+        replay_path = self.root / "replay.json"
+        replay_path.write_text(json.dumps(self.replay))
+        verify = cli + ["--strict"] + args + [str(replay_path)]
+        checked = subprocess.run(verify, capture_output=True, text=True)
+        self.assertEqual(checked.returncode, 0, checked.stderr)
+        self.assertEqual(json.loads(checked.stdout)["runSha256"], snap["runSha256"])
+        (self.target / "ui" / "app.js").write_text("stale")
+        self.assertNotEqual(subprocess.run(verify, capture_output=True).returncode, 0)
+
+    def test_receipt_text_and_data_are_checked_together(self):
+        expected = {"button":"提交审核", "message":"已提交，等待审核", "pending":1, "active":0}
+        self.changes["add"][0]["expect"] = expected
+        row = self.replay["results"][-1]
+        row["actual"] = expected.copy()
+        paths = self.strict_packet()
+        self.strict_verify(paths)
+        for mismatch in ({"message":"已经生效"}, {"active":1}):
+            row["actual"] = dict(expected, **mismatch)
+            with self.assertRaisesRegex(ValueError, "outcome differs"):
+                self.strict_verify(paths)
 
     def test_strict_rejects_wrong_context(self):
         paths = self.strict_packet()

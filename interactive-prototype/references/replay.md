@@ -31,7 +31,7 @@
   "unchangedRegions":["header"],
   "changedRegions":{"detail":"ACT-SUBMIT 新增提交入口"},
   "add":[
-    {"id":"detail.submit","selector":"#submit","role":"editor","state":"draft","event":"click","action":"ACT-SUBMIT","case":"T01","expect":{"after":"pending","newTasks":1,"afterRefresh":"pending"}},
+    {"id":"detail.submit","selector":"#submit","role":"editor","state":"draft","event":"click","action":"ACT-SUBMIT","case":"T01","expect":{"button":"提交审核","message":"已提交，等待审核","newTasks":1,"effective":false,"afterRefresh":"pending"}},
     {"id":"detail.viewer","selector":"#submit","role":"viewer","state":"draft","event":"assert-hidden","action":"ACT-SUBMIT","case":"T02","expect":{"visible":false,"writes":0}}
   ],
   "modify":[],
@@ -41,14 +41,23 @@
 
 预先从已确认的业务用例中确定 uiCases，覆盖所有适用的 UI 用例。系统回执、定时任务等纯后台用例在服务测试中单独验证，不能随意排除难测交互。保留原页面未提及的相邻行为。原图区域必须被保留或明确说明为什么改动。对改变区域也要对照批准的目标设计，不能把整个页面蒙掉。
 
+## 文案与业务结果一起核对
+
+新增和修改的交互，把会影响决定的按钮名称、状态提示和下一步放入 `expect`，动态编号与实际对象关联。回放从用户可见界面取词，从请求、读回和记录数取业务结果。在原型和实装上分别执行同编号的用例。不要只检查代码中存在某个词或只观察成功提示。
+
+- 在空结果、尚在加载、读取失败、条件无匹配和权限已收回时分别核实来源。原接口若把错误转成空值，同时记录两种输入及差异，标出需产品和研发解决的歧义。
+- 对受理、结果未知、部分成功和最终生效分别检查状态与可执行动作。查看旧记录时核实时间和对象，避免把缓存写成实时结果。无权限不泄露受限信息，恢复不重复执行已成功的动作。
+- 检查同一动作在列表、详情和其他消费者上的称呼、单位及状态是否一致。窄屏、长文和错误焦点也要走一遍。对已有项目的术语和授权范围有疑问时回到 `pm-spec` 的 `references/ui-copy.md`。
+
 `replay.json` 由回放过程采集。evidence 采用该目录之内的相对路径。每一行绑定控件 ID，关联产品动作时还要绑定 action 与 case。实际追踪记录包含定位、触发、请求和回执、数据前后值、禁写结果与读回证据。删除项实际核实不存在后记录 actual 为 `removed`。
 
 ```json
 {
-  "inputs":{"flow":"替换为本轮 flow 摘要","baseline":"替换为本轮基线摘要","changes":"替换为本轮变更摘要"},
+  "inputs":{"flow":"替换为本轮 flow 摘要","baseline":"替换为本轮基线摘要","changes":"替换为本轮变更摘要","target":"替换为受测文件集合摘要"},
+  "runSha256":"替换为本轮输入及构建联合摘要",
   "results":[
     {"id":"list.open","selector":"#open","role":"editor","state":"draft","event":"click","actual":"drawer","evidence":"traces/open.json"},
-    {"id":"detail.submit","selector":"#submit","role":"editor","state":"draft","event":"click","action":"ACT-SUBMIT","case":"T01","actual":{"after":"pending","newTasks":1,"afterRefresh":"pending"},"evidence":"traces/T01.json"},
+    {"id":"detail.submit","selector":"#submit","role":"editor","state":"draft","event":"click","action":"ACT-SUBMIT","case":"T01","actual":{"button":"提交审核","message":"已提交，等待审核","newTasks":1,"effective":false,"afterRefresh":"pending"},"evidence":"traces/T01.json"},
     {"id":"detail.viewer","selector":"#submit","role":"viewer","state":"draft","event":"assert-hidden","action":"ACT-SUBMIT","case":"T02","actual":{"visible":false,"writes":0},"evidence":"traces/T02.json"}
   ],
   "regions":[{"id":"header","before":"old/header.png","after":"new/header.png"}]
@@ -57,17 +66,21 @@
 
 ## 核验与报告
 
-正式交接用严格模式，以下三项缺一不可。
-
-1. 回放启动时将三份冻结输入的**原文件字节**摘要记录到 `replay.inputs`。例如 Python 的 `hashlib.sha256(Path("flow.json").read_bytes()).hexdigest()`。不去空格、不重排 JSON。任一输入变化时重跑对应流程，禁止只替换旧结果摘要。
-2. `flow.uiCases` 和 `changes.uiCases` 为相同的唯一用例 ID 集合。按角色和状态记录实际触发位置。结果行 `selector/role/state/event` 分别与保留或删除项的原行、增改项的新行一致。
-3. 每项操作单独保存一份 JSON 证据，最少包含与结果行一致的 `id`、`actual`，保留原始观察而非复写预期。例子为 `{"id":"list.open","actual":"drawer"}`。证据含动作、场景或操作上下文字段时，字段也必须与结果行一致。不要复用路径或硬链接。
-
-从技能目录运行，四个参数均可传绝对路径。
+**回放前冻结，回放后复验。** 在测试环境确认浏览器实际使用的入口与文件版本。原型、开发版各自生成一份快照。两者使用相同的 `flow.uiCases`、`changes.uiCases` 和独立预期，分开保存回放结果，不混用证据。示例命令从技能目录运行，路径可用绝对路径。
 
 ```sh
-python3 -B scripts/check_replay.py --strict flow.json baseline.json changes.json replay.json
+python3 -B scripts/check_replay.py --snapshot --target dist flow.json baseline.json changes.json
 ```
+
+1. 把输出的 `inputs` 和 `runSha256` 原样并入本次 `replay.json`。三个输入按原字节计入。静态页面传实际发布目录，递归包含 HTML、脚本、样式、数据和资源的相对文件名与内容。单文件页面可传对应文件。源文件与构建分开时再加 `--target src` 等必要目录或文件，两次使用同一组目标且顺序相同。不要传含证据、凭据、依赖缓存或频繁变化日志的整个仓库。目录内符号链接、空目录作为唯一目标、缺文件都会被拒绝。
+2. 逐项回放并在采集时记录同一个 `runSha256`。每份独立证据最少包含 `id`、`actual` 和 `runSha256`，例如 `{"id":"list.open","actual":"drawer","runSha256":"本轮联合摘要"}`。保留观察依据。证据不复用路径或硬链接，放在受测目录外。结果行的 `selector/role/state/event` 与保留或删除项的原行、增改项的新行一致。追踪文件含这些字段时也要一致。
+3. 校验者从本次目标独立选择受测路径并重算，不能接受回放自报的文件清单。输入或构建变化时重跑受影响的验证，禁止只改摘要。旧版缺少构建证明的记录只能重新采集。若远程运行版本无法对应当地构建，明确记录未验证。
+
+```sh
+python3 -B scripts/check_replay.py --strict --target dist flow.json baseline.json changes.json replay.json
+```
+
+该摘要绑定的是输入与文件内容。相同字节的重放具有相同摘要，不提供执行时间、服务器状态或访问身份的真实性证明。还应核对脚本加载来源、网络请求、数据版本和浏览器记录。测试期间冻结构建，避免更新后又恢复原文件。
 
 省略 `--strict` 仅做旧版清单兼容检查，不能作为新交接的证据。模块和规则来源由产品审查及实施合同校验，回放工具只校验输入绑定与观测记录。非零退出表示清单或结果存在不一致，逐项处理后重跑。零退出只证明所交记录满足结构和结果比较。工具检查动作批准状态、引用、旧控件覆盖、删除项、新增项、声明的区域分区与本地证据文件。它不操作浏览器，无法判断文件是否伪造，也无法替代独立盘点或视觉比较。PNG 字节不同用来定位需要查看的图，最终判断由视觉复核给出。
 

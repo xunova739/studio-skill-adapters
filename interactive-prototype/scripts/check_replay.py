@@ -84,9 +84,10 @@ def same_value(left, right):
             == json.dumps(right, sort_keys=True, allow_nan=False))
 
 
-def check(flow, baseline, changes, replay, root, *, strict=False):
+def check(flow, baseline, changes, replay, root, *, strict=False, run_hash=None):
     seen_files = set()
     if strict:
+        require(run_hash and replay.get("runSha256") == run_hash, "stale or missing runSha256")
         match(names(flow.get("uiCases"), "flow.uiCases"),
               names(changes.get("uiCases"), "changes.uiCases"), "uiCases")
     root = root.resolve()
@@ -139,6 +140,7 @@ def check(flow, baseline, changes, replay, root, *, strict=False):
             require(isinstance(trace, dict) and trace.get("id") == key
                     and same_value(trace.get("actual"), result["actual"]),
                     f"{key}: evidence id or actual differs")
+            require(trace.get("runSha256") == run_hash, f"{key}: stale or unbound evidence")
             for field in ("action", "case", "selector", "role", "state", "event"):
                 require(field not in trace or trace[field] == result.get(field),
                         f"{key}: evidence {field} differs")
@@ -148,31 +150,86 @@ def check(flow, baseline, changes, replay, root, *, strict=False):
             "uiCasesDeclared": bool(changes.get("uiCases")), **visual(changes, baseline, replay, root)}
 
 
-def verify_files(flow_path, baseline_path, changes_path, replay_path, *, strict=False):
-    # Parse and hash the same original bytes, preserving whitespace and line endings.
-    raw = {key: path.read_bytes() for key, path in (
-        ("flow", flow_path), ("baseline", baseline_path), ("changes", changes_path))}
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def target_tree(target):
+    """Hash filenames and contents, ignoring the machine-specific checkout prefix."""
+    files = {}
+
+    def record(path):
+        require(not path.is_symlink(), f"symlink in target: {path.name}")
+        if path.is_dir():
+            for child in path.iterdir():
+                record(child)
+            return
+        require(path.is_file(), f"missing or non-file target: {path.name}")
+        checksum = hashlib.sha256()
+        with path.open("rb") as content:
+            for block in iter(lambda: content.read(1024 * 1024), b""):
+                checksum.update(block)
+        files[path.relative_to(target).as_posix() if path != target else path.name] = checksum.hexdigest()
+
+    record(target)
+    require(files, "empty target")
+    return {"kind": "directory" if target.is_dir() else "file", "files": files}
+
+
+def freeze(raw, targets):
+    require(targets, "strict replay requires --target for the tested build")
+    hashes = {key: hashlib.sha256(data).hexdigest() for key, data in raw.items()}
+    hashes["target"] = digest([target_tree(path) for path in targets])
+    return {"inputs": hashes, "runSha256": digest(hashes)}
+
+
+def read_inputs(flow, baseline, changes):
+    return {"flow": flow.read_bytes(), "baseline": baseline.read_bytes(),
+            "changes": changes.read_bytes()}
+
+
+def snapshot(flow_path, baseline_path, changes_path, *, targets):
+    return freeze(read_inputs(flow_path, baseline_path, changes_path), targets)
+
+
+def verify_files(flow_path, baseline_path, changes_path, replay_path, *, strict=False, targets=None):
+    # Parse and hash the same bytes. Do not trust the replay to select its own build.
+    raw = read_inputs(flow_path, baseline_path, changes_path)
     replay = json.loads(replay_path.read_bytes(), object_pairs_hook=unique_object)
     require(isinstance(replay, dict), "replay must be an object")
+    run_hash = None
     if strict:
-        hashes = {key: hashlib.sha256(data).hexdigest() for key, data in raw.items()}
-        require(replay.get("inputs") == hashes, "replay.inputs missing or stale")
+        frozen = freeze(raw, targets)
+        require(replay.get("inputs") == frozen["inputs"], "replay.inputs missing or stale")
+        run_hash = frozen["runSha256"]
     flow, baseline, changes = [json.loads(data, object_pairs_hook=unique_object) for data in raw.values()]
     require(all(isinstance(d, dict) for d in (flow, baseline, changes)), "JSON roots must be objects")
-    report = check(flow, baseline, changes, replay, replay_path.resolve().parent, strict=strict)
+    report = check(flow, baseline, changes, replay, replay_path.resolve().parent,
+                   strict=strict, run_hash=run_hash)
     if strict:
-        report["strict"] = True
+        report.update(strict=True, runSha256=run_hash)
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--strict", action="store_true", help="bind input digests, UI coverage, context and traces")
-    for arg in ("flow", "baseline", "changes", "replay"):
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--strict", action="store_true", help="verify frozen inputs, build and traces")
+    mode.add_argument("--snapshot", action="store_true", help="freeze inputs and build before replay")
+    parser.add_argument("--target", type=Path, action="append", help="tested file or directory; repeatable")
+    for arg in ("flow", "baseline", "changes"):
         parser.add_argument(arg, type=Path)
+    parser.add_argument("replay", type=Path, nargs="?")
     args = parser.parse_args()
     try:
-        report = verify_files(args.flow, args.baseline, args.changes, args.replay, strict=args.strict)
+        if args.snapshot:
+            require(args.replay is None, "snapshot does not take an existing replay")
+            report = snapshot(args.flow, args.baseline, args.changes, targets=args.target)
+        else:
+            require(args.replay, "need replay.json")
+            require(not args.target or args.strict, "--target requires --strict or --snapshot")
+            report = verify_files(args.flow, args.baseline, args.changes, args.replay,
+                                  strict=args.strict, targets=args.target)
         print(json.dumps(report, ensure_ascii=False))
     except (KeyError, OSError, ValueError, TypeError) as exc:
         print(f"replay rejected: {exc}", file=sys.stderr)
