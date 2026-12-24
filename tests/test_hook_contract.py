@@ -1,7 +1,9 @@
 import json
 import os
+import hashlib
 from pathlib import Path
 import subprocess
+import stat
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -17,6 +19,88 @@ class HookContractTests(unittest.TestCase):
             "adapters/claude-code/hook_adapter.py",
         )
         cls.script = REPO_ROOT / "adapters/claude-code/hook_adapter.py"
+
+    def snapshot_entry(self, path: Path, root: Path) -> dict:
+        file_stat = path.stat()
+        mode = "100755" if file_stat.st_mode & stat.S_IXUSR else "100644"
+        digest = hashlib.sha256()
+        digest.update(mode.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        return {
+            "path": path.relative_to(root).as_posix(),
+            "mode": mode,
+            "sha256": digest.hexdigest(),
+        }
+
+    def provider_pass_evidence(self, root: Path, event: str = "TaskCompleted") -> dict:
+        gate = "complete"
+        package_hash = "a" * 64
+        verdict_hash = "b" * 64
+        decision_core = {
+            "schemaVersion": 1,
+            "allowed": True,
+            "reason": "validated-pass",
+            "reviewPackageHash": package_hash,
+            "verdictHash": verdict_hash,
+            "verdict": "PASS",
+        }
+        decision = {
+            **decision_core,
+            "gate": gate,
+            "decisionHash": self.module._canonical_hash(decision_core),
+        }
+        product = root / "src" / "product.txt"
+        evidence_core = {
+            "schemaVersion": 1,
+            "source": "provider",
+            "reviewerAvailable": True,
+            "executorContextId": "executor-context-1",
+            "validatorContextId": "validator-context-1",
+            "productSourceReadOnly": True,
+            "currentProductHash": "c" * 64,
+            "reviewPackageHash": package_hash,
+            "verdictHash": verdict_hash,
+            "trackedSnapshot": [self.snapshot_entry(product, root)],
+            "decision": decision,
+        }
+        return {
+            **evidence_core,
+            "evidenceHash": self.module._canonical_hash(evidence_core),
+        }
+
+    def active_root(self, tmp: str) -> Path:
+        root = Path(tmp)
+        (root / ".studio").mkdir()
+        (root / ".studio" / "project-state.json").write_text(
+            '{"schema_version": 1}\n', encoding="utf-8"
+        )
+        (root / "src").mkdir()
+        (root / "src" / "product.txt").write_text("reviewed\n", encoding="utf-8")
+        return root
+
+    def write_projection(self, root: Path, evidence: dict) -> None:
+        projection = root / ".studio/runtime/provider/review-gate.json"
+        projection.parent.mkdir(parents=True, exist_ok=True)
+        projection.write_text(
+            json.dumps(evidence, ensure_ascii=False, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+    def run_projection_producer(self, root: Path, evidence: dict) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(self.script),
+                "--project-root",
+                str(root),
+                "--write-provider-projection",
+            ],
+            input=json.dumps(evidence),
+            text=True,
+            capture_output=True,
+            check=False,
+        )
 
     def test_official_stdin_envelope_blocks_direct_state_write(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -38,6 +122,61 @@ class HookContractTests(unittest.TestCase):
             self.assertEqual(
                 decision["hookSpecificOutput"]["permissionDecision"], "deny"
             )
+
+    def test_provider_projection_write_is_protected_but_not_a_second_state_source(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            projection = root / ".studio/runtime/provider/review-gate.json"
+            decision = self.module.evaluate_event(
+                {
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "Write",
+                    "cwd": str(root),
+                    "tool_input": {
+                        "file_path": str(projection),
+                        "content": "{}",
+                    },
+                },
+                root,
+            )
+            self.assertEqual(
+                decision["hookSpecificOutput"]["permissionDecision"], "deny"
+            )
+
+    def test_provider_projection_producer_writes_validated_evidence_atomically(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            projection = root / ".studio/runtime/provider/review-gate.json"
+            evidence = self.provider_pass_evidence(root, "TaskCompleted")
+
+            completed = self.run_projection_producer(root, evidence)
+
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["path"], ".studio/runtime/provider/review-gate.json")
+            self.assertEqual(
+                json.loads(projection.read_text(encoding="utf-8")),
+                evidence,
+            )
+            self.assertIsNone(
+                self.module.evaluate_event({"hook_event_name": "TaskCompleted"}, root)
+            )
+
+            original = projection.read_text(encoding="utf-8")
+            forged = self.provider_pass_evidence(root, "TaskCompleted")
+            forged["decision"]["decisionHash"] = "0" * 64
+            core = dict(forged)
+            core.pop("evidenceHash")
+            forged["evidenceHash"] = self.module._canonical_hash(core)
+            rejected = self.run_projection_producer(root, forged)
+            self.assertEqual(rejected.returncode, 2)
+            self.assertEqual(projection.read_text(encoding="utf-8"), original)
+
+            drifted = self.provider_pass_evidence(root, "TaskCompleted")
+            (root / "src" / "product.txt").write_text("mutated\n", encoding="utf-8")
+            rejected = self.run_projection_producer(root, drifted)
+            self.assertEqual(rejected.returncode, 2)
+            self.assertEqual(projection.read_text(encoding="utf-8"), original)
 
     def test_legacy_environment_cannot_override_stdin(self) -> None:
         with TemporaryDirectory() as tmp:
@@ -300,6 +439,266 @@ class HookContractTests(unittest.TestCase):
             self.assertEqual(
                 cwd_decision["hookSpecificOutput"]["permissionDecision"], "deny"
             )
+
+    def test_task_completed_blocks_without_provider_pass_and_uses_exit2(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            payload = {"hook_event_name": "TaskCompleted"}
+
+            decision = self.module.evaluate_event(payload, root)
+            self.assertEqual(decision["decision"], "block")
+            self.assertIn("missing-review-gate-evidence", decision["reason"])
+
+            completed = subprocess.run(
+                [sys.executable, str(self.script), "--project-root", str(root)],
+                input=json.dumps(payload),
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(completed.returncode, 2)
+            self.assertIn("Studio review gate blocked TaskCompleted", completed.stderr)
+
+    def test_teammate_idle_blocks_without_provider_pass_and_uses_exit2(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            completed = subprocess.run(
+                [sys.executable, str(self.script), "--project-root", str(root)],
+                input=json.dumps({"hook_event_name": "TeammateIdle"}),
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(completed.returncode, 2)
+            self.assertIn("Studio review gate blocked TeammateIdle", completed.stderr)
+
+    def test_stop_events_use_json_block_and_stop_hook_active_allows_exit(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            completed = subprocess.run(
+                [sys.executable, str(self.script), "--project-root", str(root)],
+                input=json.dumps({"hook_event_name": "Stop"}),
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(completed.returncode, 0)
+            self.assertEqual(json.loads(completed.stdout)["decision"], "block")
+
+            guarded = subprocess.run(
+                [sys.executable, str(self.script), "--project-root", str(root)],
+                input=json.dumps(
+                    {"hook_event_name": "Stop", "stop_hook_active": True}
+                ),
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(guarded.returncode, 0)
+            self.assertEqual(guarded.stdout, "")
+            self.assertEqual(guarded.stderr, "")
+
+    def test_task_completed_allows_only_provider_authored_hash_bound_pass(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            payload = {
+                "hook_event_name": "TaskCompleted",
+            }
+            self.write_projection(root, self.provider_pass_evidence(root, "TaskCompleted"))
+            self.assertIsNone(self.module.evaluate_event(payload, root))
+
+            forged = self.provider_pass_evidence(root, "TaskCompleted")
+            forged["decision"]["decisionHash"] = "0" * 64
+            core = dict(forged)
+            core.pop("evidenceHash")
+            forged["evidenceHash"] = self.module._canonical_hash(core)
+            self.write_projection(root, forged)
+            decision = self.module.evaluate_event(payload, root)
+            self.assertEqual(decision["decision"], "block")
+            self.assertIn("decision-hash-mismatch", decision["reason"])
+
+            http_fail_open = self.provider_pass_evidence(root, "TaskCompleted")
+            http_fail_open["source"] = "http"
+            core = dict(http_fail_open)
+            core.pop("evidenceHash")
+            http_fail_open["evidenceHash"] = self.module._canonical_hash(core)
+            self.write_projection(root, http_fail_open)
+            decision = self.module.evaluate_event(payload, root)
+            self.assertEqual(decision["decision"], "block")
+            self.assertIn("provider-authored", decision["reason"])
+
+    def test_lifecycle_rejects_same_context_non_read_only_and_unavailable_reviewer(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            cases = []
+            same_context = self.provider_pass_evidence(root, "TaskCompleted")
+            same_context["validatorContextId"] = same_context["executorContextId"]
+            core = dict(same_context)
+            core.pop("evidenceHash")
+            same_context["evidenceHash"] = self.module._canonical_hash(core)
+            cases.append(("same-context", same_context, "distinct-context"))
+
+            not_read_only = self.provider_pass_evidence(root, "TaskCompleted")
+            not_read_only["productSourceReadOnly"] = False
+            core = dict(not_read_only)
+            core.pop("evidenceHash")
+            not_read_only["evidenceHash"] = self.module._canonical_hash(core)
+            cases.append(("non-read-only", not_read_only, "read-only"))
+
+            unavailable = self.provider_pass_evidence(root, "TaskCompleted")
+            unavailable["reviewerAvailable"] = False
+            core = dict(unavailable)
+            core.pop("evidenceHash")
+            unavailable["evidenceHash"] = self.module._canonical_hash(core)
+            cases.append(("unavailable", unavailable, "reviewer-unavailable"))
+
+            for name, evidence, expected in cases:
+                with self.subTest(name=name):
+                    self.write_projection(root, evidence)
+                    decision = self.module.evaluate_event(
+                        {"hook_event_name": "TaskCompleted"},
+                        root,
+                    )
+                    self.assertEqual(decision["decision"], "block")
+                    self.assertIn(expected, decision["reason"])
+
+    def test_lifecycle_rejects_tracked_snapshot_drift_after_pass(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            self.write_projection(root, self.provider_pass_evidence(root, "TaskCompleted"))
+            (root / "src" / "product.txt").write_text("mutated\n", encoding="utf-8")
+
+            decision = self.module.evaluate_event({"hook_event_name": "TaskCompleted"}, root)
+
+            self.assertEqual(decision["decision"], "block")
+            self.assertIn("tracked-snapshot-drift:src/product.txt", decision["reason"])
+
+    def test_lifecycle_rejects_tracked_snapshot_mode_change_after_pass(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            product = root / "src" / "product.txt"
+            self.write_projection(root, self.provider_pass_evidence(root, "TaskCompleted"))
+            product.chmod(stat.S_IMODE(product.stat().st_mode) | stat.S_IXUSR)
+
+            decision = self.module.evaluate_event({"hook_event_name": "TaskCompleted"}, root)
+
+            self.assertEqual(decision["decision"], "block")
+            self.assertIn("tracked-snapshot-drift:src/product.txt", decision["reason"])
+
+    def test_lifecycle_rejects_tracked_snapshot_symlink_and_path_escape(self) -> None:
+        with TemporaryDirectory() as tmp, TemporaryDirectory() as external_tmp:
+            root = self.active_root(tmp)
+            external = Path(external_tmp) / "outside.txt"
+            external.write_text("outside\n", encoding="utf-8")
+            symlink = root / "src" / "linked.txt"
+            symlink.symlink_to(external)
+
+            symlink_evidence = self.provider_pass_evidence(root, "TaskCompleted")
+            symlink_evidence["trackedSnapshot"] = [
+                {
+                    "path": "src/linked.txt",
+                    "mode": "100644",
+                    "sha256": "0" * 64,
+                }
+            ]
+            core = dict(symlink_evidence)
+            core.pop("evidenceHash")
+            symlink_evidence["evidenceHash"] = self.module._canonical_hash(core)
+            self.write_projection(root, symlink_evidence)
+            decision = self.module.evaluate_event({"hook_event_name": "TaskCompleted"}, root)
+            self.assertEqual(decision["decision"], "block")
+            self.assertIn("tracked-snapshot-symlink-path", decision["reason"])
+
+            escape_evidence = self.provider_pass_evidence(root, "TaskCompleted")
+            escape_evidence["trackedSnapshot"][0]["path"] = "../outside.txt"
+            core = dict(escape_evidence)
+            core.pop("evidenceHash")
+            escape_evidence["evidenceHash"] = self.module._canonical_hash(core)
+            self.write_projection(root, escape_evidence)
+            decision = self.module.evaluate_event({"hook_event_name": "TaskCompleted"}, root)
+            self.assertEqual(decision["decision"], "block")
+            self.assertIn("invalid-tracked-snapshot-path", decision["reason"])
+
+    def test_stop_subagent_stop_recursion_guard_and_pass_semantics(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            missing = self.module.evaluate_event({"hook_event_name": "Stop"}, root)
+            self.assertEqual(missing["decision"], "block")
+
+            guarded = self.module.evaluate_event(
+                {"hook_event_name": "Stop", "stop_hook_active": True},
+                root,
+            )
+            self.assertIsNone(guarded)
+
+            capped = self.module.evaluate_event(
+                {"hook_event_name": "SubagentStop", "stop_hook_count": 8},
+                root,
+            )
+            self.assertIsNone(capped)
+
+            passed = self.module.evaluate_event(
+                {"hook_event_name": "SubagentStop"},
+                root,
+            )
+            self.assertEqual(passed["decision"], "block")
+            self.write_projection(root, self.provider_pass_evidence(root, "SubagentStop"))
+            passed = self.module.evaluate_event({"hook_event_name": "SubagentStop"}, root)
+            self.assertIsNone(passed)
+
+    def test_non_blocking_events_only_add_context(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            for event in ("PostToolUse", "PostToolBatch", "SubagentStart"):
+                with self.subTest(event=event):
+                    decision = self.module.evaluate_event(
+                        {"hook_event_name": event},
+                        root,
+                    )
+                    self.assertNotEqual(decision.get("decision"), "block")
+                    self.assertIn("additionalContext", decision["hookSpecificOutput"])
+
+    def test_config_change_blocks_review_downgrade_but_not_policy_settings(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = self.active_root(tmp)
+            downgrade = self.module.evaluate_event(
+                {
+                    "hook_event_name": "ConfigChange",
+                    "changes": [{"path": "review_gate.enabled", "after": False}],
+                },
+                root,
+            )
+            self.assertEqual(downgrade["decision"], "block")
+
+            policy_settings = self.module.evaluate_event(
+                {
+                    "hook_event_name": "ConfigChange",
+                    "source": "policy_settings",
+                    "file_path": ".claude/settings.json",
+                },
+                root,
+            )
+            self.assertNotEqual(policy_settings.get("decision"), "block")
+
+            project_settings = self.module.evaluate_event(
+                {
+                    "hook_event_name": "ConfigChange",
+                    "source": "project_settings",
+                    "file_path": ".claude/settings.json",
+                },
+                root,
+            )
+            self.assertEqual(project_settings["decision"], "block")
+
+            local_settings = self.module.evaluate_event(
+                {
+                    "hook_event_name": "ConfigChange",
+                    "source": "local_settings",
+                    "file_path": ".claude/settings.json",
+                },
+                root,
+            )
+            self.assertEqual(local_settings["decision"], "block")
 
 
 if __name__ == "__main__":

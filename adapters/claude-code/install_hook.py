@@ -19,17 +19,18 @@ class HookInstallError(RuntimeError):
 
 RUNTIME_PATH = ".studio/runtime/claude/hook_adapter.py"
 SETTINGS_PATH = ".claude/settings.json"
-HOOK_COMMAND = "python3 .studio/runtime/claude/hook_adapter.py --project-root ."
-HOOK_ENTRY = {
-    "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
-    "hooks": [
-        {
-            "type": "command",
-            "command": HOOK_COMMAND,
-            "timeout": 10,
-            "statusMessage": "Checking Studio control state",
-        }
-    ],
+HOOK_COMMAND = 'python3 "${CLAUDE_PROJECT_DIR}/.studio/runtime/claude/hook_adapter.py" --project-root "${CLAUDE_PROJECT_DIR}"'
+TOOL_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|Bash"
+HOOK_EVENTS = {
+    "PreToolUse": TOOL_MATCHER,
+    "PostToolUse": TOOL_MATCHER,
+    "PostToolBatch": "",
+    "SubagentStart": "",
+    "SubagentStop": "",
+    "TaskCompleted": "",
+    "Stop": "",
+    "ConfigChange": "",
+    "TeammateIdle": "",
 }
 
 
@@ -46,6 +47,33 @@ def _assert_regular_target(path: Path) -> None:
         raise HookInstallError("Hook install target must not be a symlink")
 
 
+def _handler(status_message: str) -> Dict[str, object]:
+    return {
+        "type": "command",
+        "command": HOOK_COMMAND,
+        "timeout": 10,
+        "statusMessage": status_message,
+    }
+
+
+def _hook_entry(event: str, matcher: str) -> Dict[str, object]:
+    entry = {
+        "hooks": [
+            _handler(f"Checking Studio {event} policy"),
+        ],
+    }
+    if matcher:
+        entry["matcher"] = matcher
+    return entry
+
+
+def _group_has_studio_handler(group: object) -> bool:
+    return isinstance(group, dict) and any(
+        isinstance(handler, dict) and handler.get("command") == HOOK_COMMAND
+        for handler in group.get("hooks", [])
+    )
+
+
 def _merge_settings(payload: bytes) -> bytes:
     if payload:
         try:
@@ -60,19 +88,12 @@ def _merge_settings(payload: bytes) -> bytes:
     hooks = merged.setdefault("hooks", {})
     if not isinstance(hooks, dict):
         raise HookInstallError("Project hooks setting must be an object")
-    pre_tool = hooks.setdefault("PreToolUse", [])
-    if not isinstance(pre_tool, list):
-        raise HookInstallError("PreToolUse setting must be a list")
-    if not any(
-        isinstance(group, dict)
-        and any(
-            isinstance(handler, dict)
-            and handler.get("command") == HOOK_COMMAND
-            for handler in group.get("hooks", [])
-        )
-        for group in pre_tool
-    ):
-        pre_tool.append(copy.deepcopy(HOOK_ENTRY))
+    for event, matcher in HOOK_EVENTS.items():
+        groups = hooks.setdefault(event, [])
+        if not isinstance(groups, list):
+            raise HookInstallError(f"{event} setting must be a list")
+        if not any(_group_has_studio_handler(group) for group in groups):
+            groups.append(_hook_entry(event, matcher))
     return (
         json.dumps(merged, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     ).encode("utf-8")
@@ -162,19 +183,27 @@ def apply_install(
 def _settings_without_studio_hook(payload: bytes) -> bytes:
     settings = json.loads(payload.decode("utf-8"))
     hooks = settings.get("hooks", {})
-    groups = hooks.get("PreToolUse", [])
-    retained = []
-    for group in groups:
-        handlers = [
-            handler
-            for handler in group.get("hooks", [])
-            if handler.get("command") != HOOK_COMMAND
-        ]
-        if handlers:
-            updated = copy.deepcopy(group)
-            updated["hooks"] = handlers
-            retained.append(updated)
-    hooks["PreToolUse"] = retained
+    if not isinstance(hooks, dict):
+        raise HookInstallError("Project hooks setting must be an object")
+    for event in HOOK_EVENTS:
+        groups = hooks.get(event, [])
+        if not isinstance(groups, list):
+            raise HookInstallError(f"{event} setting must be a list")
+        retained = []
+        for group in groups:
+            if not isinstance(group, dict):
+                retained.append(group)
+                continue
+            handlers = [
+                handler
+                for handler in group.get("hooks", [])
+                if not (isinstance(handler, dict) and handler.get("command") == HOOK_COMMAND)
+            ]
+            if handlers:
+                updated = copy.deepcopy(group)
+                updated["hooks"] = handlers
+                retained.append(updated)
+        hooks[event] = retained
     return (
         json.dumps(settings, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     ).encode("utf-8")

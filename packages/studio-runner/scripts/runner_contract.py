@@ -76,6 +76,22 @@ _ENVIRONMENT_REQUIREMENTS = {"disposable-database"}
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _GIT_SHA_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 _SEMANTIC_CONFLICT_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_PAGE_ID_RE = re.compile(r"^PAGE-[A-Z0-9][A-Z0-9._-]{0,127}$")
+_CAP_ID_RE = re.compile(r"^CAP-[A-Z0-9][A-Z0-9._-]{0,127}$")
+_FLOW_ID_RE = re.compile(r"^FLOW-[A-Z0-9][A-Z0-9._-]{0,127}$")
+_INV_ID_RE = re.compile(r"^INV-[A-Z0-9][A-Z0-9._-]{0,127}$")
+_ARCHITECTURE_CONTRACT_APPLICABLE_KEYS = {
+    "applicability",
+    "reason",
+    "sourceRefs",
+    "technicalSearchAliases",
+    "pageOwnership",
+    "entrypoints",
+    "businessFlowIds",
+    "capabilitySets",
+    "invariantChecks",
+}
+_ARCHITECTURE_CONTRACT_NOT_APPLICABLE_KEYS = {"applicability", "reason"}
 _DATABASE_MANIFEST_PREFIXES = (
     ("db", "manifests"),
     ("database", "manifests"),
@@ -561,6 +577,235 @@ def _validate_scope_files_for_role(
             )
 
 
+def _stable_architecture_id(
+    value: Any,
+    label: str,
+    pattern: re.Pattern[str],
+) -> str:
+    stable_id = _nonempty_string(value, label, MissionError)
+    if not pattern.fullmatch(stable_id):
+        raise MissionError(f"{label} must be a stable PAGE/CAP/FLOW/INV architecture ID")
+    return stable_id
+
+
+def _validate_architecture_source_refs(value: Any, label: str) -> list[str]:
+    refs = _string_list(value, label, MissionError)
+    for index, ref in enumerate(refs):
+        source_ref = _nonempty_string(ref, f"{label}[{index}]", MissionError)
+        if "#" not in source_ref:
+            raise MissionError(f"{label}[{index}] must use source#PAGE/CAP/FLOW/INV")
+    return refs
+
+
+def _validate_page_ownership(value: Any, label: str) -> tuple[set[str], set[str]]:
+    ownership = _exact_fields(
+        value,
+        label,
+        {"ownerPageId", "ownedPageIds", "independentEntrypoints"},
+        MissionError,
+    )
+    owner = _stable_architecture_id(
+        ownership["ownerPageId"], f"{label}.ownerPageId", _PAGE_ID_RE
+    )
+    owned = {
+        _stable_architecture_id(item, f"{label}.ownedPageIds[{index}]", _PAGE_ID_RE)
+        for index, item in enumerate(
+            _string_list(ownership["ownedPageIds"], f"{label}.ownedPageIds", MissionError)
+        )
+    }
+    independent = {
+        _stable_architecture_id(
+            item, f"{label}.independentEntrypoints[{index}]", _PAGE_ID_RE
+        )
+        for index, item in enumerate(
+            _string_list(
+                ownership["independentEntrypoints"],
+                f"{label}.independentEntrypoints",
+                MissionError,
+            )
+        )
+    }
+    if owner not in owned:
+        raise MissionError(f"{label} page owner conflict: ownerPageId must be owned")
+    if not independent <= owned:
+        raise MissionError(
+            f"{label} page owner conflict: independent entrypoints must be owned pages"
+        )
+    if len(independent) < 2:
+        raise MissionError(
+            f"{label} must preserve two independent entrypoints; page merge/alias-only acceptance is rejected"
+        )
+    return owned, independent
+
+
+def _validate_architecture_entrypoints(
+    value: Any,
+    label: str,
+    owned_pages: set[str],
+    independent_pages: set[str],
+) -> None:
+    if not isinstance(value, list) or not value:
+        raise MissionError(f"{label} must be a non-empty array")
+    seen: set[str] = set()
+    for index, entry in enumerate(value):
+        item_label = f"{label}[{index}]"
+        item = _exact_fields(
+            entry, item_label, {"pageId", "route", "sourceRefs"}, MissionError
+        )
+        page_id = _stable_architecture_id(
+            item["pageId"], f"{item_label}.pageId", _PAGE_ID_RE
+        )
+        if page_id in seen:
+            raise MissionError(f"{label} must not contain duplicate PAGE IDs")
+        seen.add(page_id)
+        _nonempty_string(item["route"], f"{item_label}.route", MissionError)
+        _validate_architecture_source_refs(
+            item["sourceRefs"], f"{item_label}.sourceRefs"
+        )
+    if not owned_pages <= seen:
+        raise MissionError(f"{label} must include every page ownership PAGE ID")
+    if not independent_pages <= seen:
+        raise MissionError(
+            f"{label} must preserve separate independent entrypoints before implementation"
+        )
+
+
+def _validate_architecture_capability_sets(value: Any, label: str) -> None:
+    capabilities = _exact_fields(
+        value,
+        label,
+        {
+            "requiredCapabilities",
+            "allowedAuxiliaryCapabilities",
+            "forbiddenCapabilities",
+        },
+        MissionError,
+    )
+    required = {
+        _stable_architecture_id(
+            item, f"{label}.requiredCapabilities[{index}]", _CAP_ID_RE
+        )
+        for index, item in enumerate(
+            _string_list(
+                capabilities["requiredCapabilities"],
+                f"{label}.requiredCapabilities",
+                MissionError,
+            )
+        )
+    }
+    auxiliary = {
+        _stable_architecture_id(
+            item, f"{label}.allowedAuxiliaryCapabilities[{index}]", _CAP_ID_RE
+        )
+        for index, item in enumerate(
+            _string_list(
+                capabilities["allowedAuxiliaryCapabilities"],
+                f"{label}.allowedAuxiliaryCapabilities",
+                MissionError,
+                allow_empty=True,
+            )
+        )
+    }
+    forbidden = {
+        _stable_architecture_id(
+            item, f"{label}.forbiddenCapabilities[{index}]", _CAP_ID_RE
+        )
+        for index, item in enumerate(
+            _string_list(
+                capabilities["forbiddenCapabilities"],
+                f"{label}.forbiddenCapabilities",
+                MissionError,
+                allow_empty=True,
+            )
+        )
+    }
+    if required & forbidden:
+        raise MissionError(
+            f"{label} forbidden capability conflicts with a required primary capability"
+        )
+    if auxiliary & forbidden:
+        raise MissionError(
+            f"{label} auxiliary capability cannot become a primary merge excuse"
+        )
+
+
+def _validate_architecture_invariant_checks(value: Any, label: str) -> None:
+    if not isinstance(value, list) or not value:
+        raise MissionError(f"{label} must be a non-empty array")
+    seen: set[str] = set()
+    for index, check in enumerate(value):
+        item_label = f"{label}[{index}]"
+        item = _exact_fields(
+            check,
+            item_label,
+            {"id", "sourceRefs", "positiveChecks", "negativeChecks"},
+            MissionError,
+        )
+        invariant_id = _stable_architecture_id(item["id"], f"{item_label}.id", _INV_ID_RE)
+        if invariant_id in seen:
+            raise MissionError(f"{label} must not contain duplicate INV IDs")
+        seen.add(invariant_id)
+        _validate_architecture_source_refs(
+            item["sourceRefs"], f"{item_label}.sourceRefs"
+        )
+        _string_list(item["positiveChecks"], f"{item_label}.positiveChecks", MissionError)
+        _string_list(item["negativeChecks"], f"{item_label}.negativeChecks", MissionError)
+
+
+def _validate_architecture_contract(value: Any, label: str) -> None:
+    contract = _mapping(value, label, MissionError)
+    applicability = contract.get("applicability")
+    if applicability == "not-applicable":
+        ownership_keys = set(contract) - _ARCHITECTURE_CONTRACT_NOT_APPLICABLE_KEYS
+        if ownership_keys:
+            raise MissionError(
+                f"{label} not-applicable must not contain ownership data: {sorted(ownership_keys)}"
+            )
+        _exact_fields(
+            contract,
+            label,
+            _ARCHITECTURE_CONTRACT_NOT_APPLICABLE_KEYS,
+            MissionError,
+        )
+        _nonempty_string(contract["reason"], f"{label}.reason", MissionError)
+        return
+    if applicability != "applicable":
+        raise MissionError(f"{label}.applicability is invalid")
+    _exact_fields(
+        contract,
+        label,
+        _ARCHITECTURE_CONTRACT_APPLICABLE_KEYS,
+        MissionError,
+    )
+    if contract["reason"] is not None:
+        raise MissionError(f"{label}.reason must be null when applicable")
+    _validate_architecture_source_refs(contract["sourceRefs"], f"{label}.sourceRefs")
+    _string_list(
+        contract["technicalSearchAliases"],
+        f"{label}.technicalSearchAliases",
+        MissionError,
+    )
+    owned_pages, independent_pages = _validate_page_ownership(
+        contract["pageOwnership"], f"{label}.pageOwnership"
+    )
+    _validate_architecture_entrypoints(
+        contract["entrypoints"],
+        f"{label}.entrypoints",
+        owned_pages,
+        independent_pages,
+    )
+    for index, item in enumerate(
+        _string_list(contract["businessFlowIds"], f"{label}.businessFlowIds", MissionError)
+    ):
+        _stable_architecture_id(item, f"{label}.businessFlowIds[{index}]", _FLOW_ID_RE)
+    _validate_architecture_capability_sets(
+        contract["capabilitySets"], f"{label}.capabilitySets"
+    )
+    _validate_architecture_invariant_checks(
+        contract["invariantChecks"], f"{label}.invariantChecks"
+    )
+
+
 def _validate_task(task: Mapping[str, Any], *, require_hash: bool = True) -> dict[str, Any]:
     task_object = _mapping(task, "task", MissionError)
     required = {
@@ -585,6 +830,7 @@ def _validate_task(task: Mapping[str, Any], *, require_hash: bool = True) -> dic
         "environmentRequirements",
         "minimumCheckLevel",
         "semanticConflictKeys",
+        "architectureContract",
     }
     unknown = sorted(set(task_object) - allowed)
     if unknown:
@@ -639,6 +885,11 @@ def _validate_task(task: Mapping[str, Any], *, require_hash: bool = True) -> dic
             raise MissionError(
                 "task.semanticConflictKeys must contain at most 16 bounded classification keys"
             )
+    if "architectureContract" in task_object:
+        _validate_architecture_contract(
+            task_object["architectureContract"],
+            "task.architectureContract",
+        )
 
     if require_hash:
         supplied = _nonempty_string(
@@ -1343,14 +1594,14 @@ def _validated_checks(checks: Any) -> list[dict[str, Any]]:
     normalized: list[dict[str, Any]] = []
     for index, check in enumerate(checks):
         check_object = _mapping(check, f"checks[{index}]", EvidenceError)
+        for forbidden in ("output", "stdout", "stderr"):
+            if forbidden in check_object:
+                raise EvidenceError("raw check output is not review evidence; provide outputHash")
         unknown = sorted(
             set(check_object) - {"id", "command", "exitCode", "outputHash", "checkedAt"}
         )
         if unknown:
             raise EvidenceError(f"checks[{index}] contains unsupported fields: {unknown}")
-        for forbidden in ("output", "stdout", "stderr"):
-            if forbidden in check_object:
-                raise EvidenceError("raw check output is not review evidence; provide outputHash")
         command = _nonempty_string(check_object.get("command"), f"checks[{index}].command", EvidenceError)
         exit_code = check_object.get("exitCode")
         if isinstance(exit_code, bool) or not isinstance(exit_code, int):
@@ -1377,6 +1628,341 @@ def _validated_checks(checks: Any) -> list[dict[str, Any]]:
         )
         normalized.append(item)
     return normalized
+
+
+def _stable_architecture_ids(contract: Mapping[str, Any]) -> dict[str, list[str]]:
+    pages: set[str] = set()
+    capabilities: set[str] = set()
+    flows: set[str] = set()
+    invariants: set[str] = set()
+    ownership = contract["pageOwnership"]
+    pages.add(ownership["ownerPageId"])
+    pages.update(ownership["ownedPageIds"])
+    pages.update(ownership["independentEntrypoints"])
+    pages.update(entry["pageId"] for entry in contract["entrypoints"])
+    flows.update(contract["businessFlowIds"])
+    capability_sets = contract["capabilitySets"]
+    capabilities.update(capability_sets["requiredCapabilities"])
+    capabilities.update(capability_sets["allowedAuxiliaryCapabilities"])
+    capabilities.update(capability_sets["forbiddenCapabilities"])
+    invariants.update(check["id"] for check in contract["invariantChecks"])
+    return {
+        "PAGE": sorted(pages),
+        "CAP": sorted(capabilities),
+        "FLOW": sorted(flows),
+        "INV": sorted(invariants),
+    }
+
+
+def _architecture_review_binding(
+    task: Mapping[str, Any],
+    checks: Sequence[Mapping[str, Any]],
+    *,
+    consecutive_retry_count: int,
+) -> dict[str, Any]:
+    if isinstance(consecutive_retry_count, bool) or not isinstance(
+        consecutive_retry_count, int
+    ) or consecutive_retry_count < 0:
+        raise EvidenceError("consecutiveRetryCount must be a non-negative integer")
+    review_attempt = {
+        "index": consecutive_retry_count + 1,
+        "kind": "first" if consecutive_retry_count == 0 else "retry",
+    }
+    empty_binding = {
+        "architectureContractHash": None,
+        "stableArchitectureIds": {"PAGE": [], "CAP": [], "FLOW": [], "INV": []},
+        "pageOwnershipHash": None,
+        "entrypointHash": None,
+        "capabilityBoundaryHash": None,
+        "invariantCheckIds": [],
+        "positiveCheckIds": [],
+        "negativeCheckIds": [],
+        "invariantCheckReceipts": [],
+        "reviewAttempt": review_attempt,
+    }
+    if "architectureContract" not in task:
+        return {
+            "applicability": "legacy-omitted",
+            "reason": "Task omits architectureContract; legacy and non-UI tasks remain compatible.",
+            **empty_binding,
+        }
+
+    contract = _mapping(
+        task["architectureContract"],
+        "task.architectureContract",
+        EvidenceError,
+    )
+    contract_hash = _digest(contract, EvidenceError)
+    if contract.get("applicability") == "not-applicable":
+        return {
+            "applicability": "not-applicable",
+            "reason": _nonempty_string(
+                contract.get("reason"),
+                "task.architectureContract.reason",
+                EvidenceError,
+            ),
+            **{**empty_binding, "architectureContractHash": contract_hash},
+        }
+    if contract.get("applicability") != "applicable":
+        raise EvidenceError("architectureContract.applicability is invalid")
+
+    by_command: dict[str, str] = {}
+    duplicate_commands: set[str] = set()
+    for check in checks:
+        command = check["command"]
+        if command in by_command:
+            duplicate_commands.add(command)
+        by_command[command] = check["id"]
+    if duplicate_commands:
+        raise EvidenceError("architecture invariant check commands must be unique")
+
+    receipts: list[dict[str, Any]] = []
+    positive_ids: list[str] = []
+    negative_ids: list[str] = []
+    for invariant in contract["invariantChecks"]:
+        invariant_id = invariant["id"]
+        current_positive: list[str] = []
+        current_negative: list[str] = []
+        for command in invariant["positiveChecks"]:
+            check_id = by_command.get(command)
+            if check_id is None:
+                raise EvidenceError(
+                    "architecture invariant positive check is missing from review checks"
+                )
+            current_positive.append(check_id)
+        for command in invariant["negativeChecks"]:
+            check_id = by_command.get(command)
+            if check_id is None:
+                raise EvidenceError(
+                    "architecture invariant negative check is missing from review checks"
+                )
+            current_negative.append(check_id)
+        positive_ids.extend(current_positive)
+        negative_ids.extend(current_negative)
+        receipts.append(
+            {
+                "invariantId": invariant_id,
+                "positiveCheckIds": current_positive,
+                "negativeCheckIds": current_negative,
+            }
+        )
+
+    return {
+        "applicability": "applicable",
+        "reason": None,
+        "architectureContractHash": contract_hash,
+        "stableArchitectureIds": _stable_architecture_ids(contract),
+        "pageOwnershipHash": _digest(contract["pageOwnership"], EvidenceError),
+        "entrypointHash": _digest(contract["entrypoints"], EvidenceError),
+        "capabilityBoundaryHash": _digest(contract["capabilitySets"], EvidenceError),
+        "invariantCheckIds": sorted(
+            check["id"] for check in contract["invariantChecks"]
+        ),
+        "positiveCheckIds": sorted(positive_ids),
+        "negativeCheckIds": sorted(negative_ids),
+        "invariantCheckReceipts": sorted(
+            receipts, key=lambda item: item["invariantId"]
+        ),
+        "reviewAttempt": review_attempt,
+    }
+
+
+def _validate_architecture_review_binding(
+    value: Any,
+    *,
+    checks: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    binding = _exact_fields(
+        value,
+        "architectureReviewBinding",
+        {
+            "applicability",
+            "reason",
+            "architectureContractHash",
+            "stableArchitectureIds",
+            "pageOwnershipHash",
+            "entrypointHash",
+            "capabilityBoundaryHash",
+            "invariantCheckIds",
+            "positiveCheckIds",
+            "negativeCheckIds",
+            "invariantCheckReceipts",
+            "reviewAttempt",
+        },
+        EvidenceError,
+    )
+    applicability = binding["applicability"]
+    if applicability not in {"legacy-omitted", "not-applicable", "applicable"}:
+        raise EvidenceError("architectureReviewBinding.applicability is invalid")
+    reason = binding["reason"]
+    if applicability == "applicable":
+        if reason is not None:
+            raise EvidenceError("applicable architectureReviewBinding.reason must be null")
+    else:
+        _nonempty_string(reason, "architectureReviewBinding.reason", EvidenceError)
+
+    contract_hash = binding["architectureContractHash"]
+    if applicability == "legacy-omitted":
+        if contract_hash is not None:
+            raise EvidenceError("legacy architectureReviewBinding cannot bind a contract hash")
+    else:
+        contract_hash = _sha256(
+            contract_hash,
+            "architectureReviewBinding.architectureContractHash",
+            EvidenceError,
+        )
+
+    stable_ids = _exact_fields(
+        binding["stableArchitectureIds"],
+        "architectureReviewBinding.stableArchitectureIds",
+        {"PAGE", "CAP", "FLOW", "INV"},
+        EvidenceError,
+    )
+    patterns = {"PAGE": _PAGE_ID_RE, "CAP": _CAP_ID_RE, "FLOW": _FLOW_ID_RE, "INV": _INV_ID_RE}
+    normalized_ids: dict[str, list[str]] = {}
+    for prefix, pattern in patterns.items():
+        values = _string_list(
+            stable_ids[prefix],
+            f"architectureReviewBinding.stableArchitectureIds.{prefix}",
+            EvidenceError,
+            allow_empty=applicability != "applicable",
+        )
+        for index, item in enumerate(values):
+            if not pattern.fullmatch(item):
+                raise EvidenceError(
+                    f"architectureReviewBinding.stableArchitectureIds.{prefix}[{index}] is invalid"
+                )
+        normalized_ids[prefix] = sorted(values)
+        if values != normalized_ids[prefix]:
+            raise EvidenceError("architectureReviewBinding stable IDs must be sorted")
+
+    nullable_hash_fields = (
+        "pageOwnershipHash",
+        "entrypointHash",
+        "capabilityBoundaryHash",
+    )
+    normalized_hashes: dict[str, str | None] = {}
+    for field in nullable_hash_fields:
+        value_hash = binding[field]
+        if applicability == "applicable":
+            normalized_hashes[field] = _sha256(
+                value_hash, f"architectureReviewBinding.{field}", EvidenceError
+            )
+        elif value_hash is not None:
+            raise EvidenceError(f"{field} must be null when architecture is not applicable")
+        else:
+            normalized_hashes[field] = None
+
+    known_check_ids = {check["id"] for check in checks}
+    invariant_ids = _string_list(
+        binding["invariantCheckIds"],
+        "architectureReviewBinding.invariantCheckIds",
+        EvidenceError,
+        allow_empty=applicability != "applicable",
+    )
+    for invariant_id in invariant_ids:
+        if not _INV_ID_RE.fullmatch(invariant_id):
+            raise EvidenceError("architectureReviewBinding invariantCheckIds are invalid")
+    positive_ids = _string_list(
+        binding["positiveCheckIds"],
+        "architectureReviewBinding.positiveCheckIds",
+        EvidenceError,
+        allow_empty=applicability != "applicable",
+    )
+    negative_ids = _string_list(
+        binding["negativeCheckIds"],
+        "architectureReviewBinding.negativeCheckIds",
+        EvidenceError,
+        allow_empty=applicability != "applicable",
+    )
+    for check_id in positive_ids + negative_ids:
+        if check_id not in known_check_ids:
+            raise EvidenceError("architectureReviewBinding references unknown check IDs")
+    if invariant_ids != sorted(invariant_ids) or positive_ids != sorted(positive_ids) or negative_ids != sorted(negative_ids):
+        raise EvidenceError("architectureReviewBinding check IDs must be sorted")
+
+    receipts = binding["invariantCheckReceipts"]
+    if not isinstance(receipts, list):
+        raise EvidenceError("architectureReviewBinding.invariantCheckReceipts must be an array")
+    if applicability == "applicable" and not receipts:
+        raise EvidenceError("applicable architectureReviewBinding requires invariant receipts")
+    normalized_receipts: list[dict[str, Any]] = []
+    receipt_invariants: list[str] = []
+    receipt_positive: list[str] = []
+    receipt_negative: list[str] = []
+    for index, receipt in enumerate(receipts):
+        item = _exact_fields(
+            receipt,
+            f"architectureReviewBinding.invariantCheckReceipts[{index}]",
+            {"invariantId", "positiveCheckIds", "negativeCheckIds"},
+            EvidenceError,
+        )
+        invariant_id = _nonempty_string(
+            item["invariantId"],
+            "architectureReviewBinding.invariantCheckReceipts.invariantId",
+            EvidenceError,
+        )
+        if not _INV_ID_RE.fullmatch(invariant_id):
+            raise EvidenceError("architectureReviewBinding receipt invariantId is invalid")
+        current_positive = _string_list(
+            item["positiveCheckIds"],
+            "architectureReviewBinding.invariantCheckReceipts.positiveCheckIds",
+            EvidenceError,
+            allow_empty=False,
+        )
+        current_negative = _string_list(
+            item["negativeCheckIds"],
+            "architectureReviewBinding.invariantCheckReceipts.negativeCheckIds",
+            EvidenceError,
+            allow_empty=False,
+        )
+        if not set(current_positive + current_negative) <= known_check_ids:
+            raise EvidenceError("architectureReviewBinding receipt references unknown check IDs")
+        if current_positive != sorted(current_positive) or current_negative != sorted(current_negative):
+            raise EvidenceError("architectureReviewBinding receipt check IDs must be sorted")
+        receipt_invariants.append(invariant_id)
+        receipt_positive.extend(current_positive)
+        receipt_negative.extend(current_negative)
+        normalized_receipts.append(
+            {
+                "invariantId": invariant_id,
+                "positiveCheckIds": current_positive,
+                "negativeCheckIds": current_negative,
+            }
+        )
+    if normalized_receipts != sorted(normalized_receipts, key=lambda item: item["invariantId"]):
+        raise EvidenceError("architectureReviewBinding invariant receipts must be sorted")
+    if sorted(receipt_invariants) != invariant_ids:
+        raise EvidenceError("architectureReviewBinding invariant receipts do not cover invariant IDs")
+    if sorted(receipt_positive) != positive_ids or sorted(receipt_negative) != negative_ids:
+        raise EvidenceError("architectureReviewBinding invariant receipts do not match check IDs")
+
+    attempt = _exact_fields(
+        binding["reviewAttempt"],
+        "architectureReviewBinding.reviewAttempt",
+        {"index", "kind"},
+        EvidenceError,
+    )
+    attempt_index = attempt["index"]
+    if isinstance(attempt_index, bool) or not isinstance(attempt_index, int) or attempt_index <= 0:
+        raise EvidenceError("architectureReviewBinding.reviewAttempt.index must be positive")
+    if attempt["kind"] not in {"first", "retry"}:
+        raise EvidenceError("architectureReviewBinding.reviewAttempt.kind is invalid")
+    if (attempt_index == 1) != (attempt["kind"] == "first"):
+        raise EvidenceError("architectureReviewBinding.reviewAttempt kind does not match index")
+
+    return {
+        "applicability": applicability,
+        "reason": reason,
+        "architectureContractHash": contract_hash,
+        "stableArchitectureIds": normalized_ids,
+        **normalized_hashes,
+        "invariantCheckIds": invariant_ids,
+        "positiveCheckIds": positive_ids,
+        "negativeCheckIds": negative_ids,
+        "invariantCheckReceipts": normalized_receipts,
+        "reviewAttempt": {"index": attempt_index, "kind": attempt["kind"]},
+    }
 
 
 def _validate_database_validation_evidence(
@@ -1726,9 +2312,11 @@ def _review_invocation_payload(package: Mapping[str, Any]) -> dict[str, Any]:
         "databaseScopes",
         "requiresApproval",
         "databaseValidationEvidence",
+        "frozenTask",
         "scopeFiles",
         "acceptanceCriteria",
         "checks",
+        "architectureReviewBinding",
         "consecutiveRetryCount",
         "retryClosure",
         "validatorPolicy",
@@ -1981,6 +2569,11 @@ def build_review_package(
         database_scopes=normalized_task["databaseScopes"],
         requires_approval=normalized_task["requiresApproval"],
     )
+    architecture_binding = _architecture_review_binding(
+        normalized_task,
+        normalized_checks,
+        consecutive_retry_count=consecutive_retry_count,
+    )
     package: dict[str, Any] = {
         "schemaVersion": 1,
         "taskId": normalized_task["id"],
@@ -1997,12 +2590,14 @@ def build_review_package(
         "databaseScopes": deepcopy(normalized_task["databaseScopes"]),
         "requiresApproval": normalized_task["requiresApproval"],
         "databaseValidationEvidence": database_evidence,
+        "frozenTask": deepcopy(normalized_task),
         "scopeFiles": deepcopy(normalized_task["scopeFiles"]),
         "acceptanceCriteria": [
             {"index": index, "criterion": criterion}
             for index, criterion in enumerate(normalized_task["acceptanceCriteria"])
         ],
         "checks": normalized_checks,
+        "architectureReviewBinding": architecture_binding,
         "consecutiveRetryCount": consecutive_retry_count,
         "retryClosure": normalized_retry_closure,
         "validatorPolicy": {
@@ -2045,9 +2640,11 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
         "databaseScopes",
         "requiresApproval",
         "databaseValidationEvidence",
+        "frozenTask",
         "scopeFiles",
         "acceptanceCriteria",
         "checks",
+        "architectureReviewBinding",
         "consecutiveRetryCount",
         "retryClosure",
         "validatorPolicy",
@@ -2104,6 +2701,37 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
     )
     if normalized_database_evidence != package_object["databaseValidationEvidence"]:
         raise EvidenceError("databaseValidationEvidence is not canonical")
+    try:
+        frozen_task = _validate_task(package_object["frozenTask"])
+    except MissionError as exc:
+        raise EvidenceError(f"frozenTask is not a valid frozen task: {exc}") from exc
+    expected_task_projection = {
+        "taskId": frozen_task["id"],
+        "definitionHash": frozen_task["definitionHash"],
+        "executionRole": frozen_task["executionRole"],
+        "databaseMode": frozen_task["databaseMode"],
+        "databaseCapabilities": frozen_task["databaseCapabilities"],
+        "databaseScopes": frozen_task["databaseScopes"],
+        "requiresApproval": frozen_task["requiresApproval"],
+        "scopeFiles": frozen_task["scopeFiles"],
+        "acceptanceCriteria": [
+            {"index": index, "criterion": criterion}
+            for index, criterion in enumerate(frozen_task["acceptanceCriteria"])
+        ],
+    }
+    actual_task_projection = {
+        "taskId": package_object["taskId"],
+        "definitionHash": package_object["definitionHash"],
+        "executionRole": package_object["executionRole"],
+        "databaseMode": package_object["databaseMode"],
+        "databaseCapabilities": package_object["databaseCapabilities"],
+        "databaseScopes": package_object["databaseScopes"],
+        "requiresApproval": package_object["requiresApproval"],
+        "scopeFiles": package_object["scopeFiles"],
+        "acceptanceCriteria": package_object["acceptanceCriteria"],
+    }
+    if actual_task_projection != expected_task_projection:
+        raise EvidenceError("review package task projection drifted from frozenTask")
     package_scope_files = _string_list(
         package_object["scopeFiles"], "scopeFiles", EvidenceError, paths=True
     )
@@ -2113,6 +2741,19 @@ def _validate_review_package(package: Mapping[str, Any]) -> dict[str, Any]:
     normalized_checks = _validated_checks(package_object["checks"])
     if normalized_checks != package_object["checks"]:
         raise EvidenceError("review package check identifiers are not canonical")
+    expected_architecture_binding = _architecture_review_binding(
+        frozen_task,
+        normalized_checks,
+        consecutive_retry_count=package_object["consecutiveRetryCount"],
+    )
+    normalized_architecture_binding = _validate_architecture_review_binding(
+        package_object["architectureReviewBinding"],
+        checks=normalized_checks,
+    )
+    if normalized_architecture_binding != package_object["architectureReviewBinding"]:
+        raise EvidenceError("architectureReviewBinding is not canonical")
+    if normalized_architecture_binding != expected_architecture_binding:
+        raise EvidenceError("architectureReviewBinding drifted from frozenTask")
     normalized_retry_closure = _validate_retry_closure(
         package_object["retryClosure"],
         consecutive_retry_count=package_object["consecutiveRetryCount"],
@@ -2239,7 +2880,7 @@ def validate_verdict(
     """Validate a structured verdict; any missing or drifting evidence fails closed."""
 
     normalized_package = _validate_review_package(package)
-    verdict_object = _mapping(verdict, "verdict", EvidenceError)
+    verdict_object = dict(_mapping(verdict, "verdict", EvidenceError))
     required = {
         "verdict",
         "isolatedContext",
@@ -2257,10 +2898,18 @@ def validate_verdict(
         "validatorInvocationHash",
         "executionRole",
         "databaseValidationEvidence",
+        "architectureReviewBinding",
         "acceptance",
         "reviewItems",
     }
     missing = sorted(required - set(verdict_object))
+    if missing == ["architectureReviewBinding"] and normalized_package[
+        "architectureReviewBinding"
+    ]["applicability"] == "legacy-omitted":
+        verdict_object["architectureReviewBinding"] = deepcopy(
+            normalized_package["architectureReviewBinding"]
+        )
+        missing = []
     if missing:
         raise EvidenceError(f"verdict is missing required fields: {missing}")
     optional = {"deferredReason", "hardBlocker", "blockingCategory", "blockingReason"}
@@ -2291,6 +2940,7 @@ def validate_verdict(
         "databaseValidationEvidence": normalized_package[
             "databaseValidationEvidence"
         ],
+        "architectureReviewBinding": normalized_package["architectureReviewBinding"],
     }
     for field, expected in bindings.items():
         if verdict_object.get(field) != expected:
@@ -2318,6 +2968,21 @@ def validate_verdict(
             raise EvidenceError("PASS cannot contain review items")
         if any(check["exitCode"] != 0 for check in normalized_package["checks"]):
             raise EvidenceError("non-zero checks cannot be overridden by a PASS verdict")
+        architecture_binding = normalized_package["architectureReviewBinding"]
+        if architecture_binding["applicability"] == "applicable":
+            required_architecture_check_ids = set(architecture_binding["positiveCheckIds"]) | set(
+                architecture_binding["negativeCheckIds"]
+            )
+            checks_by_id = {check["id"]: check for check in normalized_package["checks"]}
+            if not required_architecture_check_ids:
+                raise EvidenceError("PASS requires architecture invariant check receipts")
+            if any(
+                checks_by_id[check_id]["exitCode"] != 0
+                for check_id in required_architecture_check_ids
+            ):
+                raise EvidenceError(
+                    "non-zero architecture invariant checks cannot be overridden by PASS"
+                )
     elif decision == "RETRY":
         if not review_items:
             raise EvidenceError("RETRY requires at least one actionable review item")
@@ -2335,6 +3000,149 @@ def validate_verdict(
         _nonempty_string(verdict_object.get("blockingReason"), "blockingReason", EvidenceError)
 
     return deepcopy(dict(verdict_object))
+
+
+def _review_gate_decision(
+    gate: str,
+    *,
+    allowed: bool,
+    reason: str,
+    review_package_hash: str | None = None,
+    verdict_hash: str | None = None,
+    verdict_value: str | None = None,
+) -> dict[str, Any]:
+    core = {
+        "schemaVersion": 1,
+        "allowed": allowed,
+        "reason": reason,
+        "reviewPackageHash": review_package_hash,
+        "verdictHash": verdict_hash,
+        "verdict": verdict_value,
+    }
+    decision = {"gate": gate, **core}
+    decision["decisionHash"] = _digest(core, EvidenceError)
+    return decision
+
+
+def review_gate_decision(
+    review_package: Mapping[str, Any] | None,
+    verdict: Mapping[str, Any] | None,
+    current_product_hash: str,
+    *,
+    gate: str = "complete",
+    reviewer_available: bool = True,
+) -> dict[str, Any]:
+    """Return the pure fail-closed gate shared by completion, commit, and finalize.
+
+    The function deliberately performs no persistence, dispatch, or Git action.
+    Every denial is represented as a structured decision so callers cannot turn
+    missing or malformed review evidence into implicit approval.
+    """
+
+    gate_name = _nonempty_string(gate, "gate", EvidenceError)
+    if gate_name not in {"complete", "commit", "finalize"}:
+        raise EvidenceError("review gate is unsupported")
+    if reviewer_available is not True:
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason="reviewer-unavailable",
+        )
+    if review_package is None:
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason="missing-review-package",
+        )
+    if verdict is None:
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason="missing-verdict",
+        )
+
+    try:
+        package_object = validate_review_package(review_package)
+        verdict_object = validate_verdict(package_object, verdict, current_product_hash)
+        verdict_hash = compute_verdict_hash(verdict_object)
+    except EvidenceError as exc:
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason=f"invalid-evidence: {exc}",
+        )
+
+    if verdict_object["verdict"] != "PASS":
+        return _review_gate_decision(
+            gate_name,
+            allowed=False,
+            reason=f"verdict-{verdict_object['verdict'].lower()}",
+            review_package_hash=package_object["packageHash"],
+            verdict_hash=verdict_hash,
+            verdict_value=verdict_object["verdict"],
+        )
+    return _review_gate_decision(
+        gate_name,
+        allowed=True,
+        reason="validated-pass",
+        review_package_hash=package_object["packageHash"],
+        verdict_hash=verdict_hash,
+        verdict_value="PASS",
+    )
+
+
+def can_complete(
+    review_package: Mapping[str, Any] | None,
+    verdict: Mapping[str, Any] | None,
+    current_product_hash: str,
+    *,
+    reviewer_available: bool = True,
+) -> dict[str, Any]:
+    """Project the shared review gate for Task completion authority."""
+
+    return review_gate_decision(
+        review_package,
+        verdict,
+        current_product_hash,
+        gate="complete",
+        reviewer_available=reviewer_available,
+    )
+
+
+def can_commit(
+    review_package: Mapping[str, Any] | None,
+    verdict: Mapping[str, Any] | None,
+    current_product_hash: str,
+    *,
+    reviewer_available: bool = True,
+) -> dict[str, Any]:
+    """Project the shared review gate for pre-Git commit authority."""
+
+    return review_gate_decision(
+        review_package,
+        verdict,
+        current_product_hash,
+        gate="commit",
+        reviewer_available=reviewer_available,
+    )
+
+
+def can_finalize(
+    review_package: Mapping[str, Any] | None,
+    verdict: Mapping[str, Any] | None,
+    current_product_hash: str,
+    *,
+    reviewer_available: bool = True,
+) -> dict[str, Any]:
+    """Project the shared review gate for finalize authority."""
+
+    return review_gate_decision(
+        review_package,
+        verdict,
+        current_product_hash,
+        gate="finalize",
+        reviewer_available=reviewer_available,
+    )
 
 
 def recover_interrupted(status: str, head_matches: bool, scope_matches: bool) -> str:
@@ -2500,6 +3308,18 @@ def build_commit_plan(
     base = _require_git_sha(base_sha, "base_sha")
     product = _require_sha256(candidate_product_hash, "candidate_product_hash")
     diff = _require_sha256(candidate_diff_hash, "candidate_diff_hash")
+    gate_decision = _mapping(
+        can_commit(review_package, verdict, product),
+        "can_commit decision",
+        EvidenceError,
+    )
+    if gate_decision.get("allowed") is not True:
+        reason = _nonempty_string(
+            gate_decision.get("reason"),
+            "can_commit decision.reason",
+            EvidenceError,
+        )
+        raise EvidenceError(f"commit gate denied: {reason}")
     package_object = _validate_review_package(review_package)
     verdict_object = validate_verdict(package_object, verdict, product)
     if verdict_object["verdict"] != "PASS":
@@ -2630,6 +3450,18 @@ def validate_commit_evidence(
         raise EvidenceError("commit plan hash is invalid")
     package_object = _validate_review_package(review_package)
     current = _require_sha256(current_product_hash, "current_product_hash")
+    gate_decision = _mapping(
+        can_finalize(package_object, verdict, current),
+        "can_finalize decision",
+        EvidenceError,
+    )
+    if gate_decision.get("allowed") is not True:
+        reason = _nonempty_string(
+            gate_decision.get("reason"),
+            "can_finalize decision.reason",
+            EvidenceError,
+        )
+        raise EvidenceError(f"finalize gate denied: {reason}")
     verdict_object = validate_verdict(package_object, verdict, current)
     if verdict_object["verdict"] != "PASS":
         raise EvidenceError("Commit A/B evidence requires a validated PASS verdict")
@@ -2745,6 +3577,9 @@ __all__ = [
     "build_commit_plan",
     "build_recovery_envelope",
     "build_review_package",
+    "can_commit",
+    "can_complete",
+    "can_finalize",
     "compute_acceptance_hash",
     "compute_contract_index_hash",
     "compute_definition_hash",
@@ -2754,6 +3589,7 @@ __all__ = [
     "next_ready_task",
     "reconcile_inherited_evidence",
     "recover_interrupted",
+    "review_gate_decision",
     "story_contract_refs_hash",
     "validate_commit_evidence",
     "validate_review_package",

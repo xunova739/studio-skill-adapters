@@ -76,6 +76,7 @@
     "heartbeat": "deterministic-supported",
     "processAdapter": "hash-bound-fixture-supported",
     "productionAgentAdapter": "unconfigured",
+    "reviewerCompletionAuthority": "unconfigured-fail-closed",
     "realAgentRunResume": "blocked",
     "realRalphRunResume": "blocked"
   },

@@ -187,12 +187,33 @@ Each task binds:
 - an optional deterministic priority.
 - optional `minimumCheckLevel`, `environmentRequirements`, and up to 16 bounded
   `semanticConflictKeys`.
+- an optional `architectureContract` produced by the compiler, not by Runner.
 
 `definitionHash` is the canonical SHA-256 of all declared task fields except the
 hash field itself, including the optional long-chain fields when present.
 Runtime status never belongs in the task definition. When conflict keys are
 absent, only the Provider may derive them; Runner does not create a competing
 semantic-conflict algorithm.
+
+The immutable review package carries the complete `frozenTask` snapshot whose
+`definitionHash` is recomputed before validation. When that task carries an
+applicable `architectureContract`, Runner treats it as frozen upstream truth and
+binds it into the package as `architectureReviewBinding`. The binding includes
+stable PAGE/CAP/FLOW/INV IDs, the architecture contract hash, page ownership
+hash, entrypoint hash, capability boundary hash, invariant IDs, and exact
+positive/negative check receipts. Package validation recomputes this binding
+from `frozenTask + checks + consecutiveRetryCount` and rejects self-consistent
+forgeries that merely rewrite the binding and package hashes. Runner does not
+infer routes, merge pages, rename capabilities, or derive product ownership
+from implementation files.
+
+The Validator verdict must repeat `architectureReviewBinding` exactly. A PASS
+cannot omit the binding, alter its hashes, skip a PAGE/CAP/FLOW/INV stable ID,
+or rely on retry closure instead of first-review positive and negative invariant
+receipts. Legacy tasks without an architecture contract use
+`legacy-omitted`; explicit non-UI tasks use `not-applicable` with a reason and
+empty ownership/check fields. This is a generic Studio contract, not a
+recruitment route table and not a second progress ledger.
 
 Schema Executor `scopeFiles` are stricter than ordinary code Tasks: every path
 must be a JSON manifest under `db/manifests/`, `database/manifests/`, or
@@ -255,6 +276,39 @@ contains a failed criterion and at least one actionable review item. `DEFERRED`
 has a temporary reason but no hard-blocker claim. `BLOCKED` identifies a real
 hard-blocker category and reason.
 
+`ReviewGateDecision` is the only local completion authority facade. The
+`can-complete`, `can-commit`, and `can-finalize` projections all reuse
+`validate_review_package` and `validate_verdict`, then bind the same
+decision hash. Missing verdicts, unavailable reviewers, raw check output,
+same-context validation, mutable product access, non-zero checks, open review
+items, and product/hash drift all deny the gate. This facade does not persist
+state, start an Agent, operate Git, or enable an unconfigured production Agent
+adapter; it only makes the Provider-supplied evidence fail closed before
+completion, commit planning, or finalize handoff.
+
+Lifecycle hook events are review-gate relevant but not review authority:
+`TaskCompleted`, `Stop`, `SubagentStart`, `SubagentStop`, and `ConfigChange`
+must all route through the same evidence gate. `TaskCompleted` without a PASS
+verdict must block; `Stop` without a PASS verdict must block; direct status
+completion or a direct status write must be rejected before it can complete or
+finalize a task. `SubagentStart` dispatches fresh reviewer context with
+task/source/product hashes and the frozen task; `SubagentStop` binds reviewer
+evidence, verdict hash, and review-package hash. `ConfigChange` is review
+policy relevant: disabling the review gate, reviewer dispatch, or hook
+enforcement by config is forbidden and must fail closed; disable review gate
+requests reject, and disabled reviewer dispatch requests reject. Provider configuration
+drift or policy hash drift invalidates review rather than preserving an old
+PASS.
+
+When the provider reviewer is absent, the provider cannot synthesize PASS
+without reviewer evidence. A local fixture cannot imply production reviewer
+authority, and completion APIs must expose the reviewer absence reason. The
+unconfigured production Agent adapter remains unavailable even if local fixture
+checks pass.
+
+Provider without reviewer PASS reject is the required behavior, and reviewer
+unavailable reason diagnostics must be visible on the completion facade.
+
 The Validator evaluates every acceptance criterion in one pass even when one
 criterion already fails; it must not use early return to reveal one issue per
 attempt. On the first consecutive `RETRY`, the next Builder submission includes
@@ -287,7 +341,8 @@ persist it.
 
 Only a structured literal `PASS` may produce this plan; `RETRY`, `DEFERRED`,
 `BLOCKED`, and `PAUSED` never create Commit A/B authority. After that `PASS`,
-plan exactly two disjoint commits:
+the commit plan uses the review gate decision and plans exactly two disjoint
+commits:
 
 1. Commit A contains the sorted exact candidate files, each proven equal to or
    below one declared Task `scopeFiles` entry; directory scopes authorize their
@@ -310,3 +365,8 @@ between A and B fails closed.
 
 The plan performs no Git operation. Path overlap fails closed. The Provider or
 coordinator applies the plan only under separate explicit Git authorization.
+
+Role-protocol checks sequence who may request Builder, Validator, Coordinator,
+commit, and finalize actions. They are not completion authority; every such
+action must still consume the shared `ReviewGateDecision` facade before it can
+claim candidate completion, commit readiness, or finalize readiness.

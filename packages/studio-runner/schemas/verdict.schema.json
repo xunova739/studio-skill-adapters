@@ -20,6 +20,7 @@
     "validatorInvocationHash",
     "executionRole",
     "databaseValidationEvidence",
+    "architectureReviewBinding",
     "acceptance",
     "reviewItems"
   ],
@@ -50,6 +51,9 @@
         { "type": "null" },
         { "$ref": "review-package.schema.json#/$defs/databaseValidationEvidence" }
       ]
+    },
+    "architectureReviewBinding": {
+      "$ref": "review-package.schema.json#/$defs/architectureReviewBinding"
     },
     "acceptance": {
       "type": "array",

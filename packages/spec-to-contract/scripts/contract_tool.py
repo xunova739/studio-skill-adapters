@@ -16,6 +16,11 @@ from typing import Any
 
 
 SCHEMA_VERSION = 1
+DECLARED_SCHEMA_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "schemas"
+    / "implementation-contract.schema.json"
+)
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 CONFLICT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -64,6 +69,7 @@ TASK_KEYS = {
     "minimumCheckLevel",
     "definitionHash",
 }
+TASK_ALLOWED_KEYS = TASK_KEYS | {"architectureContract"}
 DYNAMIC_TASK_KEYS = {
     "status",
     "attempt",
@@ -74,6 +80,23 @@ DYNAMIC_TASK_KEYS = {
     "reviewQueue",
     "blockingReason",
 }
+ARCHITECTURE_CONTRACT_APPLICABILITY = {"applicable", "not-applicable"}
+ARCHITECTURE_CONTRACT_APPLICABLE_KEYS = {
+    "applicability",
+    "reason",
+    "sourceRefs",
+    "technicalSearchAliases",
+    "pageOwnership",
+    "entrypoints",
+    "businessFlowIds",
+    "capabilitySets",
+    "invariantChecks",
+}
+ARCHITECTURE_CONTRACT_NOT_APPLICABLE_KEYS = {"applicability", "reason"}
+PAGE_ID_RE = re.compile(r"^PAGE-[A-Z0-9][A-Z0-9._-]{0,127}$")
+CAP_ID_RE = re.compile(r"^CAP-[A-Z0-9][A-Z0-9._-]{0,127}$")
+FLOW_ID_RE = re.compile(r"^FLOW-[A-Z0-9][A-Z0-9._-]{0,127}$")
+INV_ID_RE = re.compile(r"^INV-[A-Z0-9][A-Z0-9._-]{0,127}$")
 VAGUE_ACCEPTANCE = re.compile(
     r"^(?:工作正常|接好接口|接口已接好|页面正确|页面正确显示|支持权限|测试通过|works?|done)$",
     re.IGNORECASE,
@@ -82,6 +105,70 @@ VAGUE_ACCEPTANCE = re.compile(
 
 class ContractError(ValueError):
     """A deterministic contract check failed."""
+
+
+def _declared_object_keys(
+    value: Any,
+    required_keys: set[str],
+    property_keys: set[str],
+    field: str,
+) -> None:
+    if not isinstance(value, dict):
+        raise ContractError(f"declared schema {field} must be an object")
+    required = value.get("required")
+    properties = value.get("properties")
+    if not isinstance(required, list) or set(required) != required_keys:
+        raise ContractError(f"declared schema {field}.required drifted")
+    if not isinstance(properties, dict) or set(properties) != property_keys:
+        raise ContractError(f"declared schema {field}.properties drifted")
+    if value.get("additionalProperties") is not False:
+        raise ContractError(
+            f"declared schema {field}.additionalProperties must be false"
+        )
+
+
+def _validate_declared_schema(schema: dict[str, Any] | None = None) -> None:
+    """Bind the dependency-free validator to its declared closed JSON Schema.
+
+    The semantic validator below remains authoritative for cross-field and
+    project-file checks. This gate fails closed if the declared structural
+    contract drifts away from the keys and enums that validator executes.
+    """
+    declared = _load_json(DECLARED_SCHEMA_PATH) if schema is None else schema
+    _declared_object_keys(declared, TOP_LEVEL_KEYS, TOP_LEVEL_KEYS, "root")
+
+    properties = declared["properties"]
+    schema_version = properties.get("schemaVersion")
+    if not isinstance(schema_version, dict) or schema_version.get("const") != SCHEMA_VERSION:
+        raise ContractError("declared schema schemaVersion drifted")
+
+    sources = properties.get("sourceArtifacts")
+    source_items = sources.get("items") if isinstance(sources, dict) else None
+    _declared_object_keys(
+        source_items, SOURCE_KEYS, SOURCE_KEYS, "sourceArtifacts.items"
+    )
+    source_kind = source_items["properties"].get("kind")
+    if not isinstance(source_kind, dict) or set(source_kind.get("enum", [])) != SOURCE_KINDS:
+        raise ContractError("declared schema source kind enum drifted")
+
+    definitions = declared.get("$defs")
+    task = definitions.get("task") if isinstance(definitions, dict) else None
+    _declared_object_keys(task, TASK_KEYS, TASK_ALLOWED_KEYS, "$defs.task")
+    task_properties = task["properties"]
+    declared_enums = {
+        "executionRole": EXECUTION_ROLES,
+        "environmentMode": ENVIRONMENT_MODES,
+        "minimumCheckLevel": CHECK_LEVELS,
+    }
+    for field, expected in declared_enums.items():
+        definition = task_properties.get(field)
+        if not isinstance(definition, dict) or set(definition.get("enum", [])) != expected:
+            raise ContractError(f"declared schema {field} enum drifted")
+
+    capabilities = task_properties.get("databaseCapabilities")
+    items = capabilities.get("items") if isinstance(capabilities, dict) else None
+    if not isinstance(items, dict) or set(items.get("enum", [])) != DATABASE_CAPABILITIES:
+        raise ContractError("declared schema databaseCapabilities enum drifted")
 
 
 def _load_json(path: Path) -> dict[str, Any]:
@@ -182,11 +269,269 @@ def _exact_keys(value: dict[str, Any], expected: set[str], field: str) -> None:
         )
 
 
+def _required_allowed_keys(
+    value: dict[str, Any],
+    required: set[str],
+    allowed: set[str],
+    field: str,
+) -> None:
+    missing = required - set(value)
+    extra = set(value) - allowed
+    if missing or extra:
+        raise ContractError(
+            f"{field} keys drifted; missing={sorted(missing)}, extra={sorted(extra)}"
+        )
+
+
 def _split_source_ref(value: str, field: str) -> tuple[str, str]:
     if "#" not in value:
         raise ContractError(f"{field} must use <source-path>#<stable-id>")
     path, anchor = value.rsplit("#", 1)
     return _safe_relative(path, field), _string(anchor, field)
+
+
+def _stable_id(value: Any, field: str, pattern: re.Pattern[str]) -> str:
+    stable_id = _string(value, field)
+    if not pattern.fullmatch(stable_id):
+        raise ContractError(
+            f"{field} must be a stable PAGE/CAP/FLOW/INV architecture ID"
+        )
+    return stable_id
+
+
+def _source_ref_list(value: Any, field: str, declared_sources: dict[str, str]) -> list[str]:
+    refs = _string_list(value, field, non_empty=True)
+    for index, ref in enumerate(refs):
+        path, anchor = _split_source_ref(ref, f"{field}[{index}]")
+        if path not in declared_sources:
+            raise ContractError(f"{field}[{index}] references undeclared source: {path}")
+        if anchor not in declared_sources[path]:
+            raise ContractError(f"{field}[{index}] source anchor is missing: {ref}")
+    return refs
+
+
+def _validate_page_ownership(
+    value: Any,
+    field: str,
+) -> tuple[str, set[str], set[str]]:
+    ownership = value
+    if not isinstance(ownership, dict):
+        raise ContractError(f"{field} must be an object")
+    _exact_keys(
+        ownership,
+        {"ownerPageId", "ownedPageIds", "independentEntrypoints"},
+        field,
+    )
+    owner = _stable_id(ownership["ownerPageId"], f"{field}.ownerPageId", PAGE_ID_RE)
+    owned = {
+        _stable_id(item, f"{field}.ownedPageIds[{index}]", PAGE_ID_RE)
+        for index, item in enumerate(
+            _string_list(
+                ownership["ownedPageIds"], f"{field}.ownedPageIds", non_empty=True
+            )
+        )
+    }
+    independent = {
+        _stable_id(item, f"{field}.independentEntrypoints[{index}]", PAGE_ID_RE)
+        for index, item in enumerate(
+            _string_list(
+                ownership["independentEntrypoints"],
+                f"{field}.independentEntrypoints",
+                non_empty=True,
+            )
+        )
+    }
+    if owner not in owned:
+        raise ContractError(f"{field} page owner conflict: ownerPageId must be owned")
+    if not independent <= owned:
+        raise ContractError(
+            f"{field} page owner conflict: independent entrypoints must be owned pages"
+        )
+    if len(independent) < 2:
+        raise ContractError(
+            f"{field} must preserve two independent entrypoints; page merge/alias-only acceptance is rejected"
+        )
+    return owner, owned, independent
+
+
+def _validate_entrypoints(
+    value: Any,
+    field: str,
+    *,
+    owned_pages: set[str],
+    independent_pages: set[str],
+    source_texts: dict[str, str],
+) -> set[str]:
+    if not isinstance(value, list) or not value:
+        raise ContractError(f"{field} must be a non-empty array")
+    seen: set[str] = set()
+    for index, entry in enumerate(value):
+        item_field = f"{field}[{index}]"
+        if not isinstance(entry, dict):
+            raise ContractError(f"{item_field} must be an object")
+        _exact_keys(entry, {"pageId", "route", "sourceRefs"}, item_field)
+        page_id = _stable_id(entry["pageId"], f"{item_field}.pageId", PAGE_ID_RE)
+        if page_id in seen:
+            raise ContractError(f"{field} must not contain duplicate PAGE IDs")
+        seen.add(page_id)
+        _string(entry["route"], f"{item_field}.route")
+        _source_ref_list(entry["sourceRefs"], f"{item_field}.sourceRefs", source_texts)
+    if not owned_pages <= seen:
+        raise ContractError(f"{field} must include every page ownership PAGE ID")
+    if not independent_pages <= seen:
+        raise ContractError(
+            f"{field} must preserve separate independent entrypoints before implementation"
+        )
+    return seen
+
+
+def _validate_capability_sets(value: Any, field: str) -> tuple[set[str], set[str], set[str]]:
+    if not isinstance(value, dict):
+        raise ContractError(f"{field} must be an object")
+    _exact_keys(
+        value,
+        {
+            "requiredCapabilities",
+            "allowedAuxiliaryCapabilities",
+            "forbiddenCapabilities",
+        },
+        field,
+    )
+    required = {
+        _stable_id(item, f"{field}.requiredCapabilities[{index}]", CAP_ID_RE)
+        for index, item in enumerate(
+            _string_list(
+                value["requiredCapabilities"],
+                f"{field}.requiredCapabilities",
+                non_empty=True,
+            )
+        )
+    }
+    auxiliary = {
+        _stable_id(item, f"{field}.allowedAuxiliaryCapabilities[{index}]", CAP_ID_RE)
+        for index, item in enumerate(
+            _string_list(
+                value["allowedAuxiliaryCapabilities"],
+                f"{field}.allowedAuxiliaryCapabilities",
+            )
+        )
+    }
+    forbidden = {
+        _stable_id(item, f"{field}.forbiddenCapabilities[{index}]", CAP_ID_RE)
+        for index, item in enumerate(
+            _string_list(
+                value["forbiddenCapabilities"],
+                f"{field}.forbiddenCapabilities",
+            )
+        )
+    }
+    if required & forbidden:
+        raise ContractError(
+            f"{field} forbidden capability conflicts with a required primary capability"
+        )
+    if auxiliary & forbidden:
+        raise ContractError(
+            f"{field} auxiliary capability cannot become a primary merge excuse"
+        )
+    return required, auxiliary, forbidden
+
+
+def _validate_invariant_checks(
+    value: Any,
+    field: str,
+    source_texts: dict[str, str],
+) -> set[str]:
+    if not isinstance(value, list) or not value:
+        raise ContractError(f"{field} must be a non-empty array")
+    seen: set[str] = set()
+    for index, check in enumerate(value):
+        item_field = f"{field}[{index}]"
+        if not isinstance(check, dict):
+            raise ContractError(f"{item_field} must be an object")
+        _exact_keys(
+            check,
+            {"id", "sourceRefs", "positiveChecks", "negativeChecks"},
+            item_field,
+        )
+        invariant_id = _stable_id(check["id"], f"{item_field}.id", INV_ID_RE)
+        if invariant_id in seen:
+            raise ContractError(f"{field} must not contain duplicate INV IDs")
+        seen.add(invariant_id)
+        _source_ref_list(check["sourceRefs"], f"{item_field}.sourceRefs", source_texts)
+        _string_list(
+            check["positiveChecks"],
+            f"{item_field}.positiveChecks",
+            non_empty=True,
+        )
+        _string_list(
+            check["negativeChecks"],
+            f"{item_field}.negativeChecks",
+            non_empty=True,
+        )
+    return seen
+
+
+def _validate_architecture_contract(
+    value: Any,
+    field: str,
+    source_texts: dict[str, str],
+) -> None:
+    if not isinstance(value, dict):
+        raise ContractError(f"{field} must be an object")
+    applicability = value.get("applicability")
+    if applicability not in ARCHITECTURE_CONTRACT_APPLICABILITY:
+        raise ContractError(f"{field}.applicability is invalid")
+    if applicability == "not-applicable":
+        ownership_keys = set(value) - ARCHITECTURE_CONTRACT_NOT_APPLICABLE_KEYS
+        if ownership_keys:
+            raise ContractError(
+                f"{field} not-applicable must not contain ownership data: {sorted(ownership_keys)}"
+            )
+        _exact_keys(value, ARCHITECTURE_CONTRACT_NOT_APPLICABLE_KEYS, field)
+        _string(value["reason"], f"{field}.reason")
+        return
+
+    _exact_keys(value, ARCHITECTURE_CONTRACT_APPLICABLE_KEYS, field)
+    if value["reason"] is not None:
+        raise ContractError(f"{field}.reason must be null when applicable")
+    _source_ref_list(value["sourceRefs"], f"{field}.sourceRefs", source_texts)
+    _string_list(
+        value["technicalSearchAliases"],
+        f"{field}.technicalSearchAliases",
+        non_empty=True,
+    )
+    _, owned_pages, independent_pages = _validate_page_ownership(
+        value["pageOwnership"], f"{field}.pageOwnership"
+    )
+    _validate_entrypoints(
+        value["entrypoints"],
+        f"{field}.entrypoints",
+        owned_pages=owned_pages,
+        independent_pages=independent_pages,
+        source_texts=source_texts,
+    )
+    flow_ids = {
+        _stable_id(item, f"{field}.businessFlowIds[{index}]", FLOW_ID_RE)
+        for index, item in enumerate(
+            _string_list(
+                value["businessFlowIds"],
+                f"{field}.businessFlowIds",
+                non_empty=True,
+            )
+        )
+    }
+    if not flow_ids:
+        raise ContractError(f"{field} must declare source-bound FLOW IDs")
+    required, _, _ = _validate_capability_sets(
+        value["capabilitySets"], f"{field}.capabilitySets"
+    )
+    if not required:
+        raise ContractError(
+            f"{field} missing required primary capability fails before implementation"
+        )
+    _validate_invariant_checks(
+        value["invariantChecks"], f"{field}.invariantChecks", source_texts
+    )
 
 
 def _task_definition_hash(
@@ -195,8 +540,25 @@ def _task_definition_hash(
     payload = deepcopy(task)
     payload.pop("definitionHash", None)
     bound_hashes: dict[str, str] = {}
-    for index, ref in enumerate(payload.get("sourceRefs", [])):
-        path, _ = _split_source_ref(ref, f"task.sourceRefs[{index}]")
+
+    source_refs = list(payload.get("sourceRefs", []))
+
+    def collect_architecture_refs(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, nested in value.items():
+                if key == "sourceRefs" and isinstance(nested, list):
+                    source_refs.extend(nested)
+                else:
+                    collect_architecture_refs(nested)
+        elif isinstance(value, list):
+            for nested in value:
+                collect_architecture_refs(nested)
+
+    if "architectureContract" in payload:
+        collect_architecture_refs(payload["architectureContract"])
+
+    for index, ref in enumerate(source_refs):
+        path, _ = _split_source_ref(ref, f"task.boundSourceRefs[{index}]")
         if path not in source_hashes:
             raise ContractError(f"sourceRef points to undeclared source artifact: {path}")
         bound_hashes[path] = source_hashes[path]
@@ -229,7 +591,7 @@ def _validate_task(
         raise ContractError(
             f"{field} contains runtime state keys: {sorted(DYNAMIC_TASK_KEYS & set(task))}"
         )
-    _exact_keys(task, TASK_KEYS, field)
+    _required_allowed_keys(task, TASK_KEYS, TASK_ALLOWED_KEYS, field)
 
     task_id = _string(task["id"], f"{field}.id")
     if not ID_RE.fullmatch(task_id):
@@ -326,6 +688,12 @@ def _validate_task(
             raise ContractError(f"{field} references undeclared source: {path}")
         if anchor not in source_texts[path]:
             raise ContractError(f"{field} source anchor is missing: {ref}")
+    if "architectureContract" in task:
+        _validate_architecture_contract(
+            task["architectureContract"],
+            f"{field}.architectureContract",
+            source_texts,
+        )
 
     definition_hash = task["definitionHash"]
     if not isinstance(definition_hash, str) or not SHA256_RE.fullmatch(definition_hash):
@@ -553,6 +921,7 @@ def _action_coverage(sources: list, texts: dict, hashes: dict, tasks: list) -> d
 def _validate_contract(
     contract: dict[str, Any], root: Path, *, check_hash: bool
 ) -> dict[str, Any]:
+    _validate_declared_schema()
     _exact_keys(contract, TOP_LEVEL_KEYS, "contract")
     if contract["schemaVersion"] != SCHEMA_VERSION:
         raise ContractError("unsupported schemaVersion")

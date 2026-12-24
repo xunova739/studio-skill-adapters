@@ -34,6 +34,43 @@
       "externalOnly": false,
       "requiresApproval": false,
       "minimumCheckLevel": "story",
+      "architectureContract": {
+        "applicability": "applicable",
+        "reason": null,
+        "sourceRefs": [".planning/prd.md#PAGE-PRIMARY-WORKSPACE", ".planning/prd.md#INV-PRIMARY-WORKSPACE-SEPARATION"],
+        "technicalSearchAliases": ["primary workspace route", "WorkspacePage"],
+        "pageOwnership": {
+          "ownerPageId": "PAGE-PRIMARY-WORKSPACE",
+          "ownedPageIds": ["PAGE-PRIMARY-WORKSPACE", "PAGE-SECONDARY-REVIEW"],
+          "independentEntrypoints": ["PAGE-PRIMARY-WORKSPACE", "PAGE-SECONDARY-REVIEW"]
+        },
+        "entrypoints": [
+          {
+            "pageId": "PAGE-PRIMARY-WORKSPACE",
+            "route": "/workspace",
+            "sourceRefs": [".planning/prd.md#PAGE-PRIMARY-WORKSPACE"]
+          },
+          {
+            "pageId": "PAGE-SECONDARY-REVIEW",
+            "route": "/review",
+            "sourceRefs": [".planning/prd.md#PAGE-SECONDARY-REVIEW"]
+          }
+        ],
+        "businessFlowIds": ["FLOW-PRIMARY-WORKSPACE-UPDATE"],
+        "capabilitySets": {
+          "requiredCapabilities": ["CAP-PRIMARY-WORKSPACE-EDIT"],
+          "allowedAuxiliaryCapabilities": ["CAP-SECONDARY-REVIEW-READ"],
+          "forbiddenCapabilities": ["CAP-SECONDARY-REVIEW-PRIMARY-MERGE"]
+        },
+        "invariantChecks": [
+          {
+            "id": "INV-PRIMARY-WORKSPACE-SEPARATION",
+            "sourceRefs": [".planning/prd.md#INV-PRIMARY-WORKSPACE-SEPARATION"],
+            "positiveChecks": ["npm run test -- workspace-entrypoints"],
+            "negativeChecks": ["npm run test -- workspace-entrypoints-merge-rejected"]
+          }
+        ]
+      },
       "definitionHash": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ]

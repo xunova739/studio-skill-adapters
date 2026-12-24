@@ -536,6 +536,116 @@ class ProviderRuntimeTests(unittest.TestCase):
             self.assertEqual(completed["status"], "completed")
             self.assertEqual(completed["completionEvidenceHash"], self.phase_receipt(phase_complete)["evidenceHash"])
 
+    def test_already_finalized_run_rejects_duplicate_review_challenge_evidence(self) -> None:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mission = self.mission()
+            mission["taskIds"] = ["TASK-001"]
+            mission["taskDefinitionHashes"] = {"TASK-001": "d" * 64}
+            authorization = self.authorization(mission)
+            state = self.runtime.create_run(root, mission, authorization, now=iso())
+            selected = self.runtime.apply_main_seat_decision(
+                root,
+                "RUN-001",
+                mission,
+                self.decision(
+                    state,
+                    mission,
+                    action="select_task",
+                    event_id="SELECT-TERMINAL",
+                    task_ids=["TASK-001"],
+                ),
+                ready_task_ids=["TASK-001"],
+                now=iso(5),
+                expected_revision=state["revision"],
+            )
+            done = self.runtime.record_task_result(
+                root,
+                "RUN-001",
+                task_id="TASK-001",
+                result="passed",
+                evidence_hash=self.task_receipt(
+                    selected, "TASK-001", "passed", "8" * 64
+                ),
+                event_id="RESULT-TERMINAL",
+                now=iso(6),
+                expected_revision=selected["revision"],
+            )
+            phase_complete = self.runtime.apply_main_seat_decision(
+                root,
+                "RUN-001",
+                mission,
+                self.decision(
+                    done,
+                    mission,
+                    action="finalize_phase",
+                    event_id="FINALIZE-TERMINAL",
+                    task_ids=[],
+                ),
+                ready_task_ids=[],
+                now=iso(10),
+                expected_revision=done["revision"],
+            )
+            completed = self.runtime.complete_run(
+                root,
+                "RUN-001",
+                phase_gate_receipt=self.phase_receipt(phase_complete),
+                event_id="COMPLETE-TERMINAL",
+                now=iso(20),
+                expected_revision=phase_complete["revision"],
+            )
+            event_count = self.runtime.verify_event_chain(root, "RUN-001")["eventCount"]
+
+            duplicate_decisions = (
+                ("select_task", ["TASK-001"], ["TASK-001"]),
+                ("request_planning_revision", [], []),
+                ("finalize_phase", [], []),
+            )
+            for offset, (action, task_ids, ready_task_ids) in enumerate(
+                duplicate_decisions, start=21
+            ):
+                with self.subTest(action=action), self.assertRaisesRegex(
+                    self.runtime.ProviderRuntimeError,
+                    "already-finalized.*duplicate review/challenge",
+                ):
+                    self.runtime.apply_main_seat_decision(
+                        root,
+                        "RUN-001",
+                        mission,
+                        self.decision(
+                            completed,
+                            mission,
+                            action=action,
+                            event_id=f"DUPLICATE-{action}",
+                            task_ids=task_ids,
+                        ),
+                        ready_task_ids=ready_task_ids,
+                        now=iso(offset),
+                        expected_revision=completed["revision"],
+                    )
+
+            with self.assertRaisesRegex(
+                self.runtime.ProviderRuntimeError,
+                "already-finalized.*duplicate review/challenge",
+            ):
+                self.runtime.record_task_result(
+                    root,
+                    "RUN-001",
+                    task_id="TASK-001",
+                    result="passed",
+                    evidence_hash=self.task_receipt(
+                        completed, "TASK-001", "passed", "7" * 64
+                    ),
+                    event_id="DUPLICATE-RESULT",
+                    now=iso(30),
+                    expected_revision=completed["revision"],
+                )
+
+            self.assertEqual(
+                self.runtime.verify_event_chain(root, "RUN-001")["eventCount"],
+                event_count,
+            )
+
     def test_phase_finalization_rejects_ready_work_and_future_decisions(self) -> None:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
